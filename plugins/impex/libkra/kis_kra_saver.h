@@ -59,6 +59,7 @@ private:
     bool saveGuides(QDomDocument& doc, QDomElement& element);
     bool saveMirrorAxis(QDomDocument& doc, QDomElement& element);
     bool saveAudioXML(QDomDocument& doc, QDomElement& element);
+    bool saveAudioXMLv2(QDomDocument& doc, QDomElement& element);
     bool saveNodeKeyframes(KoStore *store, QString location, const KisNode *node);
     void saveResourcesToXML(QDomDocument& doc, QDomElement &element);
     void saveStoryboardToXML(QDomDocument& doc, QDomElement &element);
