@@ -1,0 +1,80 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Krita developers
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "KisAudioTrackContainerWidget.h"
+#include "KisAudioTrackWidget.h"
+#include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+
+#include <QVBoxLayout>
+#include <QToolButton>
+#include <QLabel>
+
+#include <KoIcon.h>
+#include <klocalizedstring.h>
+
+KisAudioTrackContainerWidget::KisAudioTrackContainerWidget(QWidget *parent)
+    : QWidget(parent)
+{
+    QVBoxLayout *mainLayout = new QVBoxLayout(this);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(0);
+
+    m_tracksLayout = new QVBoxLayout();
+    m_tracksLayout->setContentsMargins(0, 0, 0, 0);
+    m_tracksLayout->setSpacing(0);
+    mainLayout->addLayout(m_tracksLayout);
+
+    mainLayout->addStretch();
+}
+
+KisAudioTrackContainerWidget::~KisAudioTrackContainerWidget()
+{
+}
+
+void KisAudioTrackContainerWidget::setTrackModel(KisAudioTrackModel *model)
+{
+    if (m_model) {
+        disconnect(m_model, nullptr, this, nullptr);
+    }
+
+    m_model = model;
+
+    if (m_model) {
+        connect(m_model, &KisAudioTrackModel::sigTracksChanged,
+                this, &KisAudioTrackContainerWidget::rebuildTrackWidgets);
+        connect(m_model, &KisAudioTrackModel::sigTrackAdded,
+                this, &KisAudioTrackContainerWidget::rebuildTrackWidgets);
+        connect(m_model, &KisAudioTrackModel::sigTrackRemoved,
+                this, &KisAudioTrackContainerWidget::rebuildTrackWidgets);
+    }
+
+    rebuildTrackWidgets();
+}
+
+void KisAudioTrackContainerWidget::rebuildTrackWidgets()
+{
+    // Remove old widgets
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        m_tracksLayout->removeWidget(w);
+        delete w;
+    }
+    m_trackWidgets.clear();
+
+    if (!m_model) return;
+
+    // Create one widget per track
+    for (int i = 0; i < m_model->trackCount(); ++i) {
+        KisAudioTrackWidget *trackWidget = new KisAudioTrackWidget(m_model->track(i), this);
+        connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
+                this, &KisAudioTrackContainerWidget::sigTracksModified);
+        m_tracksLayout->addWidget(trackWidget);
+        m_trackWidgets.append(trackWidget);
+    }
+
+    // Show/hide based on whether we have tracks
+    setVisible(m_model->trackCount() > 0);
+}
