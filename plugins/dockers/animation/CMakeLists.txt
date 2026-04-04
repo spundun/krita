@@ -39,6 +39,7 @@ set(KRITA_ANIMATIONDOCKER_SOURCES
 
     KisAudioTrackWidget.cpp
     KisAudioTrackContainerWidget.cpp
+    KisAudioRecorder.cpp
 )
 
 ki18n_wrap_ui(KRITA_ANIMATIONDOCKER_SOURCES
@@ -50,6 +51,10 @@ kis_add_library(kritaanimationdocker_static STATIC ${KRITA_ANIMATIONDOCKER_SOURC
 generate_export_header(kritaanimationdocker_static BASE_NAME kritaanimationdocker EXPORT_MACRO_NAME KRITAANIMATIONDOCKER_EXPORT)
 
 target_link_libraries(kritaanimationdocker_static kritaui kritawidgets)
+
+if (Qt6Multimedia_FOUND)
+    target_link_libraries(kritaanimationdocker_static Qt6::Multimedia)
+endif()
 
 kis_add_library(kritaanimationdocker MODULE KisAnimDockers.cpp)
 
