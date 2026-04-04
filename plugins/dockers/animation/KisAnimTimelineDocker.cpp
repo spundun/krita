@@ -412,6 +412,12 @@ void KisAnimTimelineDocker::setCanvas(KoCanvasBase * canvas)
         m_d->framesModel->setDocument(doc);
         m_d->audioTrackContainer->setTrackModel(doc->audioTrackModel());
 
+        {
+            KisImageAnimationInterface *animInterface = m_d->canvas->image()->animationInterface();
+            m_d->audioTrackContainer->setFramerate(animInterface->framerate());
+            m_d->audioTrackContainer->setDocumentEndFrame(animInterface->documentPlaybackRange().end());
+        }
+
         updateFrameCache();
 
         {   // Titlebar widgets...
