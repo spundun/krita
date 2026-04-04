@@ -105,6 +105,22 @@ void KisAudioTrackWidget::setFrameWidth(qreal pixelsPerFrame)
     }
 }
 
+void KisAudioTrackWidget::setFramerate(int fps)
+{
+    if (m_framerate != fps && fps > 0) {
+        m_framerate = fps;
+        update();
+    }
+}
+
+void KisAudioTrackWidget::setDocumentEndFrame(int endFrame)
+{
+    if (m_documentEndFrame != endFrame) {
+        m_documentEndFrame = endFrame;
+        update();
+    }
+}
+
 void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
 {
     QWidget::paintEvent(event);
@@ -198,12 +214,15 @@ QRect KisAudioTrackWidget::clipRect(const KisAudioClip *clip) const
 
     int widthPixels;
     if (clip->durationSeconds() > 0.0) {
-        // Known duration: convert seconds to frames using a reasonable default fps
-        // The actual fps should be passed in, but for now use the pixel width
-        widthPixels = qMax(4, qRound(clip->durationSeconds() * 24.0 * m_pixelsPerFrame));
+        // Known duration: convert to frames using document framerate
+        int durationFrames = qRound(clip->durationSeconds() * m_framerate);
+        widthPixels = qMax(4, qRound(durationFrames * m_pixelsPerFrame));
     } else {
-        // Full source: use a default visual width (will be refined later with actual file duration)
-        widthPixels = qMax(20, qRound(10.0 * m_pixelsPerFrame));
+        // Full source with unknown duration: span to end of document range
+        // TODO: Probe actual audio file duration at import time
+        int endFrame = qMax(m_documentEndFrame, clip->timelineStartFrame() + 10);
+        int durationFrames = endFrame - clip->timelineStartFrame();
+        widthPixels = qMax(20, qRound(durationFrames * m_pixelsPerFrame));
     }
 
     return QRect(startPixel, 2, widthPixels, height() - 4);

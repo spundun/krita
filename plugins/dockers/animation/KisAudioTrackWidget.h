@@ -32,6 +32,8 @@ public:
 
     void setFrameOffset(int offset);
     void setFrameWidth(qreal pixelsPerFrame);
+    void setFramerate(int fps);
+    void setDocumentEndFrame(int endFrame);
 
 Q_SIGNALS:
     void sigTrackChanged();
@@ -52,6 +54,8 @@ private:
     KisAudioTrack *m_track;
     int m_frameOffset {0};
     qreal m_pixelsPerFrame {10.0};
+    int m_framerate {24};
+    int m_documentEndFrame {100};
 
     // Header controls
     QToolButton *m_btnMute;

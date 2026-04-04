@@ -55,6 +55,22 @@ void KisAudioTrackContainerWidget::setTrackModel(KisAudioTrackModel *model)
     rebuildTrackWidgets();
 }
 
+void KisAudioTrackContainerWidget::setFramerate(int fps)
+{
+    m_framerate = fps;
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        w->setFramerate(fps);
+    }
+}
+
+void KisAudioTrackContainerWidget::setDocumentEndFrame(int endFrame)
+{
+    m_documentEndFrame = endFrame;
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        w->setDocumentEndFrame(endFrame);
+    }
+}
+
 void KisAudioTrackContainerWidget::rebuildTrackWidgets()
 {
     // Remove old widgets
@@ -69,6 +85,8 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
     // Create one widget per track
     for (int i = 0; i < m_model->trackCount(); ++i) {
         KisAudioTrackWidget *trackWidget = new KisAudioTrackWidget(m_model->track(i), this);
+        trackWidget->setFramerate(m_framerate);
+        trackWidget->setDocumentEndFrame(m_documentEndFrame);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
         m_tracksLayout->addWidget(trackWidget);
