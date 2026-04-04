@@ -25,6 +25,7 @@
 #include "kis_signal_compressor.h"
 #include "animation/KisFrameDisplayProxy.h"
 #include <KisDocument.h>
+#include "audio/KisAudioTrackModel.h"
 #include <QFileInfo>
 #include <QThread>
 #include "kis_signal_compressor_with_param.h"
@@ -322,15 +323,19 @@ void KisCanvasAnimationState::setupAudioTracks()
 
     KisDocument* doc = m_d->canvas->imageView()->document();
     if (doc) {
-        QVector<QFileInfo> files = doc->getAudioTracks();
+        KisAudioTrackModel *model = doc->audioTrackModel();
 
-        if (doc->getAudioTracks().isEmpty()) {
+        if (model->isEmpty() && doc->getAudioTracks().isEmpty()) {
             m_d->media.reset();
         } else {
-            //Only get first file for now and make that a producer...
-            QFileInfo toLoad = files.first();
-            KIS_SAFE_ASSERT_RECOVER_RETURN(toLoad.exists());
-            m_d->media.reset(new QFileInfo(toLoad));
+            // Set media info from first clip for backward compatibility
+            QVector<QFileInfo> files = doc->getAudioTracks();
+            if (!files.isEmpty()) {
+                QFileInfo toLoad = files.first();
+                if (toLoad.exists()) {
+                    m_d->media.reset(new QFileInfo(toLoad));
+                }
+            }
 
             // Once media is attached we upgrade to the MLT-based playbackEngine...
             KisPart::instance()->upgradeToPlaybackEngineMLT(m_d->canvas);
