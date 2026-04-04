@@ -59,6 +59,7 @@ public:
 
     QString strImportAudio;
     QAction *importAudioAction;
+    QAction *recordAudioAction;
     QAction *removeAudioAction;
     QAction *muteAudioAction;
     KisSliderSpinBox *volumeSlider;

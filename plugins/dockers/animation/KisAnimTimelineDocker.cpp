@@ -7,6 +7,7 @@
  */
 
 #include "KisAnimTimelineDocker.h"
+#include <config-qtmultimedia.h>
 
 #include <QPointer>
 #include "QHBoxLayout"
@@ -44,7 +45,10 @@
 #include "KisAnimTimelineFramesModel.h"
 #include "KisAnimTimelineFramesView.h"
 #include "KisAudioTrackContainerWidget.h"
+#include "KisAudioRecorder.h"
 #include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
 #include "kis_time_span.h"
 #include "kis_animation_frame_cache.h"
 #include "kis_image_animation_interface.h"
@@ -144,6 +148,13 @@ KisAnimTimelineDockerTitlebar::KisAnimTimelineDockerTitlebar(QWidget* parent) :
 
             strImportAudio = QString(i18nc("@item:inmenu Load audio file into Krita from disk.", "Import Audio..."));
             importAudioAction = new QAction(strImportAudio, audioMenu);
+
+#ifdef HAVE_QT_MULTIMEDIA
+            recordAudioAction = new QAction(i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."), audioMenu);
+#else
+            recordAudioAction = nullptr;
+#endif
+
             removeAudioAction = new QAction(i18nc("@item:inmenu", "Remove audio"), audioMenu);
 
             muteAudioAction = new QAction(i18nc("@item:inmenu Mute audio playback.", "Mute"), audioMenu);
@@ -164,6 +175,9 @@ KisAnimTimelineDockerTitlebar::KisAnimTimelineDockerTitlebar(QWidget* parent) :
             audioMenu->addSeparator();
 
             audioMenu->addAction(importAudioAction);
+#ifdef HAVE_QT_MULTIMEDIA
+            audioMenu->addAction(recordAudioAction);
+#endif
             audioMenu->addAction(removeAudioAction);
 
             audioMenu->addSeparator();
@@ -302,6 +316,10 @@ struct KisAnimTimelineDocker::Private
     QSplitter *splitter;
     KisAnimTimelineDockerTitlebar *titlebar;
 
+#ifdef HAVE_QT_MULTIMEDIA
+    KisAudioRecorder *audioRecorder {nullptr};
+#endif
+
     QPointer<KisCanvas2> canvas;
     KisPlaybackEngine *playbackEngine {nullptr};
 
@@ -334,6 +352,50 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         using namespace KisWidgetConnectionUtils;
         connectControl(m_d->titlebar->sbSpeed, &m_d->controlsModel, "playbackSpeedDenorm");
     }
+
+#ifdef HAVE_QT_MULTIMEDIA
+    m_d->audioRecorder = new KisAudioRecorder(this);
+
+    connect(m_d->titlebar->recordAudioAction, &QAction::triggered, this, [this]() {
+        if (!m_d->audioRecorder->isRecording()) {
+            if (m_d->audioRecorder->startRecording()) {
+                m_d->titlebar->recordAudioAction->setText(
+                    i18nc("@item:inmenu Stop ongoing audio recording.", "Stop Recording"));
+            }
+        } else {
+            m_d->audioRecorder->stopRecording();
+            m_d->titlebar->recordAudioAction->setText(
+                i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
+        }
+    });
+
+    connect(m_d->audioRecorder, &KisAudioRecorder::sigRecordingFinished, this, [this](const QString &filePath) {
+        m_d->titlebar->recordAudioAction->setText(
+            i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
+
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisDocument *doc = static_cast<KisDocument*>(m_d->canvas->imageView()->document());
+        KisAudioTrackModel *model = doc->audioTrackModel();
+
+        // Create a new track with the recorded clip
+        QString trackName = i18nc("Recorded audio track name", "Recording %1",
+                                  model->trackCount() + 1);
+        KisAudioTrack *track = new KisAudioTrack(trackName, model);
+        KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, 0.0, track);
+        track->addClip(clip);
+        model->addTrack(track);
+
+        // Trigger audio setup so MLT picks up the new track
+        m_d->canvas->animationState()->setupAudioTracks();
+    });
+
+    connect(m_d->audioRecorder, &KisAudioRecorder::sigRecordingError, this, [this](const QString &error) {
+        m_d->titlebar->recordAudioAction->setText(
+            i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
+        qWarning() << "Audio recording error:" << error;
+    });
+#endif
 
     // Watch for KisPlaybackEngine changes and initialize current one..
     connect(KisPart::instance(), &KisPart::playbackEngineChanged, this, &KisAnimTimelineDocker::setPlaybackEngine);
