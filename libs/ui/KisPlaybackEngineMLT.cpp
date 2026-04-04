@@ -21,6 +21,8 @@
 #include "kis_signal_compressor_with_param.h"
 #include "animation/KisFrameDisplayProxy.h"
 #include "KisViewManager.h"
+#include "KisView.h"
+#include "KisDocument.h"
 #include "kis_onion_skin_compositor.h"
 
 #include <mlt++/Mlt.h>
@@ -39,6 +41,13 @@
 #include "kis_debug.h"
 
 #include "KisMLTProducerKrita.h"
+#include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
+
+#include <mlt++/MltTractor.h>
+#include <mlt++/MltMultitrack.h>
+#include <mlt++/MltPlaylist.h>
 
 
 //#define MLT_LOG_REDIRECTION
@@ -435,6 +444,99 @@ void KisPlaybackEngineMLT::setupProducer(boost::optional<QFileInfo> file)
     producer->set("speed", m_d->playbackSpeed);
 }
 
+void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
+{
+    if (!model || model->isEmpty()) {
+        // Fall back to silent producer when no tracks exist
+        setupProducer(boost::none);
+        return;
+    }
+
+    // For single-track with a single full-source clip, use the legacy path
+    // to avoid unnecessary complexity and maintain proven behavior
+    if (model->trackCount() == 1 && model->track(0)->clipCount() == 1 &&
+        model->track(0)->clip(0)->isFullSource()) {
+        QFileInfo file(model->track(0)->clip(0)->sourceFilePath());
+        if (file.exists()) {
+            setupProducer(boost::optional<QFileInfo>(file));
+            return;
+        }
+    }
+
+    if (!m_d->canvasProducers.contains(activeCanvas())) {
+        connect(activeCanvas(), SIGNAL(destroyed(QObject*)), this, SLOT(canvasDestroyed(QObject*)));
+    }
+
+    // Build a tractor with one playlist per track
+    Mlt::Tractor *tractor = new Mlt::Tractor(*m_d->profile);
+
+    int trackIndex = 0;
+    for (int t = 0; t < model->trackCount(); ++t) {
+        KisAudioTrack *track = model->track(t);
+
+        Mlt::Playlist *playlist = new Mlt::Playlist(*m_d->profile);
+
+        for (int c = 0; c < track->clipCount(); ++c) {
+            KisAudioClip *clip = track->clip(c);
+            QFileInfo fileInfo(clip->sourceFilePath());
+            if (!fileInfo.exists()) continue;
+
+            Mlt::Producer *clipProducer = new Mlt::Producer(
+                *m_d->profile, "krita_play_chunk",
+                clip->sourceFilePath().toUtf8().data());
+
+            if (!clipProducer->is_valid()) {
+                delete clipProducer;
+                continue;
+            }
+
+            // Set in/out points if clip has them
+            if (!clip->isFullSource()) {
+                int fps = m_d->profile->frame_rate_num();
+                int inFrame = qRound(clip->inPointSeconds() * fps);
+                int outFrame = clip->durationSeconds() > 0.0
+                    ? inFrame + qRound(clip->durationSeconds() * fps) - 1
+                    : clipProducer->get_length() - 1;
+                clipProducer->set_in_and_out(inFrame, outFrame);
+            }
+
+            clipProducer->set("speed", m_d->playbackSpeed);
+
+            // Insert at the correct timeline position
+            int startFrame = clip->timelineStartFrame();
+            playlist->insert_at(startFrame, clipProducer, 1);
+        }
+
+        // Apply per-track volume filter
+        Mlt::Filter volumeFilter(*m_d->profile, "volume");
+        qreal effectiveVolume = model->isTrackAudible(t) ? track->volume() : 0.0;
+        volumeFilter.set("gain", effectiveVolume);
+        playlist->attach(volumeFilter);
+
+        tractor->set_track(*playlist, trackIndex);
+        trackIndex++;
+    }
+
+    if (trackIndex == 0) {
+        // No valid tracks were created, fall back to silent
+        delete tractor;
+        setupProducer(boost::none);
+        return;
+    }
+
+    QSharedPointer<Mlt::Producer> tractorProducer(tractor);
+    m_d->canvasProducers[activeCanvas()] = tractorProducer;
+
+    KisImageAnimationInterface *animInterface = activeCanvas()->image()->animationInterface();
+    KIS_ASSERT(animInterface);
+
+    // Set playback properties on the tractor
+    tractorProducer->set("start_frame", animInterface->documentPlaybackRange().start());
+    tractorProducer->set("end_frame", animInterface->documentPlaybackRange().end());
+    tractorProducer->set("limit_enabled", false);
+    tractorProducer->set("speed", m_d->playbackSpeed);
+}
+
 void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
 {
     KisCanvas2* canvas = dynamic_cast<KisCanvas2*>(p_canvas);
@@ -475,9 +577,8 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
         });
 
         connect(animationState, &KisCanvasAnimationState::sigPlaybackMediaChanged, this, [this](){
-            KisCanvasAnimationState* animationState = activeCanvas()->animationState();
-            if (animationState) {
-                setupProducer(animationState->mediaInfo());
+            if (activeCanvas() && activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
+                setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
             }
         });
 
@@ -504,9 +605,8 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
              * Theoretically, we could just call set_profile on all the three, but the fact
              * that we embed one more producer into our own one, prevents it from working.
              */
-            KisCanvasAnimationState* animationState = activeCanvas()->animationState();
-            if (animationState) {
-                setupProducer(animationState->mediaInfo());
+            if (activeCanvas() && activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
+                setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
             }
         });
 
@@ -521,7 +621,11 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
             producer->set("end_frame", image->animationInterface()->activePlaybackRange().end());
         });
 
-        setupProducer(animationState->mediaInfo());
+        if (activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
+            setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
+        } else {
+            setupProducer(animationState->mediaInfo());
+        }
     }
 
 }

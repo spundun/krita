@@ -17,6 +17,8 @@
 #include <QFileInfo>
 #include <boost/optional.hpp>
 
+class KisAudioTrackModel;
+
 
 enum PlaybackMode {
     PLAYBACK_PUSH, // MLT is being pushed to, used during pause and stop state for scrubbing.
@@ -98,6 +100,13 @@ private:
      * @param file: An optional file to be loaded by MLT.
      */
     void setupProducer(boost::optional<QFileInfo> file);
+
+    /**
+     * @brief Builds an MLT Tractor from a multi-track audio model.
+     * Each track becomes an Mlt::Playlist with per-track volume filters.
+     * Falls back to setupProducer() if the model is empty.
+     */
+    void setupFromTrackModel(KisAudioTrackModel *model);
 
     struct Private;
     struct StopAndResume;
