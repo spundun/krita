@@ -1,0 +1,210 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Krita developers
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "KisAudioTrackWidget.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
+
+#include <QFileInfo>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QHBoxLayout>
+#include <QToolButton>
+#include <QLabel>
+#include <QMenu>
+#include <QContextMenuEvent>
+
+#include <KoIcon.h>
+#include <klocalizedstring.h>
+#include "kis_slider_spin_box.h"
+#include <KisSpinBoxI18nHelper.h>
+
+KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
+    : QWidget(parent)
+    , m_track(track)
+{
+    setFixedHeight(TRACK_HEIGHT);
+    setMinimumWidth(HEADER_WIDTH + 100);
+
+    // Header controls overlay (positioned absolutely in the left area)
+    QWidget *header = new QWidget(this);
+    header->setFixedWidth(HEADER_WIDTH);
+    header->setFixedHeight(TRACK_HEIGHT);
+
+    QHBoxLayout *headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(4, 2, 4, 2);
+    headerLayout->setSpacing(2);
+
+    QLabel *nameLabel = new QLabel(track->name().isEmpty()
+        ? i18nc("Default audio track name", "Audio")
+        : track->name(), header);
+    nameLabel->setFixedWidth(60);
+    nameLabel->setToolTip(track->name());
+    headerLayout->addWidget(nameLabel);
+
+    m_btnMute = new QToolButton(header);
+    m_btnMute->setText(i18nc("Mute button label", "M"));
+    m_btnMute->setCheckable(true);
+    m_btnMute->setChecked(track->isMuted());
+    m_btnMute->setToolTip(i18n("Mute track"));
+    m_btnMute->setFixedSize(22, 22);
+    m_btnMute->setAutoRaise(true);
+    headerLayout->addWidget(m_btnMute);
+
+    m_btnSolo = new QToolButton(header);
+    m_btnSolo->setText(i18nc("Solo button label", "S"));
+    m_btnSolo->setCheckable(true);
+    m_btnSolo->setChecked(track->isSolo());
+    m_btnSolo->setToolTip(i18n("Solo track"));
+    m_btnSolo->setFixedSize(22, 22);
+    m_btnSolo->setAutoRaise(true);
+    headerLayout->addWidget(m_btnSolo);
+
+    m_volumeSlider = new KisSliderSpinBox(header);
+    m_volumeSlider->setRange(0, 100);
+    m_volumeSlider->setValue(qRound(track->volume() * 100));
+    m_volumeSlider->setToolTip(i18n("Track volume"));
+    m_volumeSlider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    headerLayout->addWidget(m_volumeSlider);
+
+    connect(m_btnMute, &QToolButton::toggled, this, &KisAudioTrackWidget::slotMuteToggled);
+    connect(m_btnSolo, &QToolButton::toggled, this, &KisAudioTrackWidget::slotSoloToggled);
+    connect(m_volumeSlider, SIGNAL(valueChanged(int)), this, SLOT(slotVolumeChanged(int)));
+
+    connect(track, &KisAudioTrack::sigTrackPropertyChanged, this, &KisAudioTrackWidget::updateControls);
+    connect(track, &KisAudioTrack::sigClipAdded, this, [this](){ update(); });
+    connect(track, &KisAudioTrack::sigClipRemoved, this, [this](){ update(); });
+    connect(track, &KisAudioTrack::sigClipChanged, this, [this](){ update(); });
+}
+
+KisAudioTrackWidget::~KisAudioTrackWidget()
+{
+}
+
+KisAudioTrack *KisAudioTrackWidget::track() const
+{
+    return m_track;
+}
+
+void KisAudioTrackWidget::setFrameOffset(int offset)
+{
+    if (m_frameOffset != offset) {
+        m_frameOffset = offset;
+        update();
+    }
+}
+
+void KisAudioTrackWidget::setFrameWidth(qreal pixelsPerFrame)
+{
+    if (!qFuzzyCompare(m_pixelsPerFrame, pixelsPerFrame)) {
+        m_pixelsPerFrame = pixelsPerFrame;
+        update();
+    }
+}
+
+void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
+{
+    QWidget::paintEvent(event);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    // Background
+    painter.fillRect(rect(), palette().base());
+
+    // Header separator
+    painter.setPen(palette().mid().color());
+    painter.drawLine(HEADER_WIDTH, 0, HEADER_WIDTH, height());
+
+    // Draw clips in the track area (right of header)
+    painter.setClipRect(HEADER_WIDTH, 0, width() - HEADER_WIDTH, height());
+
+    const QColor clipColor = m_track->isMuted()
+        ? palette().mid().color()
+        : QColor(100, 160, 220);
+    const QColor clipBorder = clipColor.darker(130);
+
+    for (int i = 0; i < m_track->clipCount(); ++i) {
+        QRect r = clipRect(m_track->clip(i));
+        if (!r.isValid() || !r.intersects(rect())) continue;
+
+        painter.fillRect(r, clipColor);
+        painter.setPen(clipBorder);
+        painter.drawRect(r);
+
+        // Draw clip filename
+        painter.setPen(palette().text().color());
+        QString label = QFileInfo(m_track->clip(i)->sourceFilePath()).fileName();
+        painter.drawText(r.adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                         painter.fontMetrics().elidedText(label, Qt::ElideRight, r.width() - 8));
+    }
+
+    // Bottom border
+    painter.setClipping(false);
+    painter.setPen(palette().mid().color());
+    painter.drawLine(0, height() - 1, width(), height() - 1);
+}
+
+void KisAudioTrackWidget::contextMenuEvent(QContextMenuEvent *event)
+{
+    // Only show context menu in the clip area
+    if (event->pos().x() < HEADER_WIDTH) {
+        QWidget::contextMenuEvent(event);
+        return;
+    }
+
+    QMenu menu(this);
+    QAction *removeTrack = menu.addAction(i18n("Remove Track"));
+
+    QAction *result = menu.exec(event->globalPos());
+    if (result == removeTrack) {
+        Q_EMIT sigTrackChanged();
+    }
+}
+
+void KisAudioTrackWidget::slotMuteToggled(bool checked)
+{
+    m_track->setMuted(checked);
+    update();
+    Q_EMIT sigTrackChanged();
+}
+
+void KisAudioTrackWidget::slotSoloToggled(bool checked)
+{
+    m_track->setSolo(checked);
+    update();
+    Q_EMIT sigTrackChanged();
+}
+
+void KisAudioTrackWidget::slotVolumeChanged(int value)
+{
+    m_track->setVolume(value / 100.0);
+    Q_EMIT sigTrackChanged();
+}
+
+void KisAudioTrackWidget::updateControls()
+{
+    m_btnMute->setChecked(m_track->isMuted());
+    m_btnSolo->setChecked(m_track->isSolo());
+    m_volumeSlider->setValue(qRound(m_track->volume() * 100));
+    update();
+}
+
+QRect KisAudioTrackWidget::clipRect(const KisAudioClip *clip) const
+{
+    int startPixel = HEADER_WIDTH + qRound((clip->timelineStartFrame() - m_frameOffset) * m_pixelsPerFrame);
+
+    int widthPixels;
+    if (clip->durationSeconds() > 0.0) {
+        // Known duration: convert seconds to frames using a reasonable default fps
+        // The actual fps should be passed in, but for now use the pixel width
+        widthPixels = qMax(4, qRound(clip->durationSeconds() * 24.0 * m_pixelsPerFrame));
+    } else {
+        // Full source: use a default visual width (will be refined later with actual file duration)
+        widthPixels = qMax(20, qRound(10.0 * m_pixelsPerFrame));
+    }
+
+    return QRect(startPixel, 2, widthPixels, height() - 4);
+}

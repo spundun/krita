@@ -17,6 +17,7 @@
 #include "QMenu"
 #include "QWidgetAction"
 #include <QActionGroup>
+#include <QSplitter>
 
 #include "krita_utils.h"
 #include "kis_canvas2.h"
@@ -42,6 +43,8 @@
 
 #include "KisAnimTimelineFramesModel.h"
 #include "KisAnimTimelineFramesView.h"
+#include "KisAudioTrackContainerWidget.h"
+#include "audio/KisAudioTrackModel.h"
 #include "kis_time_span.h"
 #include "kis_animation_frame_cache.h"
 #include "kis_image_animation_interface.h"
@@ -271,11 +274,21 @@ struct KisAnimTimelineDocker::Private
     Private(QWidget *parent)
         : framesModel(new KisAnimTimelineFramesModel(parent))
         , framesView(new KisAnimTimelineFramesView(parent))
+        , audioTrackContainer(new KisAudioTrackContainerWidget(parent))
+        , splitter(new QSplitter(Qt::Vertical, parent))
         , titlebar(new KisAnimTimelineDockerTitlebar(parent))
         , mainWindow(nullptr)
     {
         framesView->setModel(framesModel);
         framesView->setMinimumHeight(50);
+
+        splitter->addWidget(framesView);
+        splitter->addWidget(audioTrackContainer);
+        splitter->setStretchFactor(0, 3);
+        splitter->setStretchFactor(1, 1);
+
+        // Audio container starts hidden until tracks exist
+        audioTrackContainer->setVisible(false);
 
         connect(titlebar->importAudioAction, &QAction::triggered, framesView, &KisAnimTimelineFramesView::slotSelectAudioChannelFile);
         connect(titlebar->removeAudioAction, &QAction::triggered, framesView, [&](){framesView->slotAudioChannelRemove();});
@@ -285,6 +298,8 @@ struct KisAnimTimelineDocker::Private
 
     KisAnimTimelineFramesModel *framesModel;
     KisAnimTimelineFramesView *framesView;
+    KisAudioTrackContainerWidget *audioTrackContainer;
+    QSplitter *splitter;
     KisAnimTimelineDockerTitlebar *titlebar;
 
     QPointer<KisCanvas2> canvas;
@@ -301,7 +316,7 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
     : QDockWidget(i18n("Animation Timeline"))
     , m_d(new Private(this))
 {
-    setWidget(m_d->framesView);
+    setWidget(m_d->splitter);
 
     // Titlebar Widget..
     setTitleBarWidget(m_d->titlebar);
@@ -363,6 +378,7 @@ void KisAnimTimelineDocker::setCanvas(KoCanvasBase * canvas)
         m_d->framesModel->setAnimationPlayer(0);
         m_d->framesModel->setDocument(0);
         m_d->framesModel->setNodeManipulationInterface(0);
+        m_d->audioTrackContainer->setTrackModel(nullptr);
     }
 
     // Deinitialize from previous canvas...
@@ -394,6 +410,7 @@ void KisAnimTimelineDocker::setCanvas(KoCanvasBase * canvas)
                                      m_d->canvas->viewManager()->nodeManager()->nodeDisplayModeAdapter());
 
         m_d->framesModel->setDocument(doc);
+        m_d->audioTrackContainer->setTrackModel(doc->audioTrackModel());
 
         updateFrameCache();
 

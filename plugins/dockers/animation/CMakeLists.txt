@@ -36,6 +36,9 @@ set(KRITA_ANIMATIONDOCKER_SOURCES
     kis_draggable_tool_button.cpp
     kis_zoom_button.cpp
     kis_custom_modifiers_catcher.cpp
+
+    KisAudioTrackWidget.cpp
+    KisAudioTrackContainerWidget.cpp
 )
 
 ki18n_wrap_ui(KRITA_ANIMATIONDOCKER_SOURCES

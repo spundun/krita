@@ -1,0 +1,45 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Krita developers
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef KIS_AUDIO_TRACK_CONTAINER_WIDGET_H
+#define KIS_AUDIO_TRACK_CONTAINER_WIDGET_H
+
+#include <QWidget>
+#include <QVector>
+
+class KisAudioTrackModel;
+class KisAudioTrackWidget;
+class QVBoxLayout;
+class QToolButton;
+
+/**
+ * @brief Container widget that holds audio track rows and an "Add Track" button.
+ *
+ * Placed below the animation timeline frames view in a QSplitter.
+ */
+class KisAudioTrackContainerWidget : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit KisAudioTrackContainerWidget(QWidget *parent = nullptr);
+    ~KisAudioTrackContainerWidget() override;
+
+    void setTrackModel(KisAudioTrackModel *model);
+
+Q_SIGNALS:
+    void sigTracksModified();
+
+private Q_SLOTS:
+    void rebuildTrackWidgets();
+
+private:
+    KisAudioTrackModel *m_model {nullptr};
+    QVBoxLayout *m_tracksLayout;
+    QVector<KisAudioTrackWidget *> m_trackWidgets;
+};
+
+#endif // KIS_AUDIO_TRACK_CONTAINER_WIDGET_H
