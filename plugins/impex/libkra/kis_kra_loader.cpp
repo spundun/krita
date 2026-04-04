@@ -64,6 +64,9 @@
 #include <KoColorSet.h>
 
 #include "KisDocument.h"
+#include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
 #include "kis_config.h"
 #include "kis_kra_tags.h"
 #include "kis_kra_utils.h"
@@ -1516,9 +1519,14 @@ void KisKraLoader::loadStoryboardCommentList(const QDomElement& elem)
 void KisKraLoader::loadAudioXML(QDomDocument &xmlDoc, QDomElement &xmlElement, KisDocument *kisDoc)
 {
     Q_UNUSED(xmlDoc);
-    QDomNode audioClip = xmlElement.firstChild();
-    if (audioClip.nodeName() == "audioClips") {
-        QDomElement audioClipElement = audioClip.toElement();
+    QDomNode firstChild = xmlElement.firstChild();
+
+    if (firstChild.nodeName() == "audio_tracks") {
+        // v2.0 multi-track format
+        loadAudioXMLv2(firstChild.toElement(), kisDoc);
+    } else if (firstChild.nodeName() == "audioClips") {
+        // v1.1 legacy format
+        QDomElement audioClipElement = firstChild.toElement();
         QVector<QFileInfo> clipFiles;
         qreal volume = 1.0;
         QDomNode clip;
@@ -1539,6 +1547,43 @@ void KisKraLoader::loadAudioXML(QDomDocument &xmlDoc, QDomElement &xmlElement, K
 
         kisDoc->setAudioTracks(clipFiles);
         kisDoc->setAudioVolume(volume);
+    }
+}
+
+void KisKraLoader::loadAudioXMLv2(const QDomElement &tracksElement, KisDocument *kisDoc)
+{
+    KisAudioTrackModel *model = kisDoc->audioTrackModel();
+    model->clear();
+
+    for (QDomNode trackNode = tracksElement.firstChild(); !trackNode.isNull(); trackNode = trackNode.nextSibling()) {
+        QDomElement trackElem = trackNode.toElement();
+        if (trackElem.tagName() != "track") continue;
+
+        QString trackName = trackElem.attribute("name", i18nc("Default audio track name", "Audio"));
+        KisAudioTrack *track = new KisAudioTrack(trackName, model);
+        track->setVolume(trackElem.attribute("volume", "1.0").toDouble());
+        track->setMuted(trackElem.attribute("muted", "false") == "true");
+        track->setSolo(trackElem.attribute("solo", "false") == "true");
+
+        for (QDomNode clipNode = trackElem.firstChild(); !clipNode.isNull(); clipNode = clipNode.nextSibling()) {
+            QDomElement clipElem = clipNode.toElement();
+            if (clipElem.tagName() != "clip") continue;
+
+            QString source = clipElem.attribute("source");
+            if (source.isEmpty()) continue;
+
+            QFileInfo fileInfo(source);
+            if (!fileInfo.exists()) continue;
+
+            int timelineStart = clipElem.attribute("timelineStart", "0").toInt();
+            qreal inPoint = clipElem.attribute("inPoint", "0.0").toDouble();
+            qreal duration = clipElem.attribute("duration", "0.0").toDouble();
+
+            KisAudioClip *clip = new KisAudioClip(source, timelineStart, inPoint, duration, track);
+            track->addClip(clip);
+        }
+
+        model->addTrack(track);
     }
 }
 

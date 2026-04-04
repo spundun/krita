@@ -50,6 +50,7 @@ class KisPart;
 class KisGridConfig;
 class KisGuidesConfig;
 class KisMirrorAxisConfig;
+class KisAudioTrackModel;
 class QDomDocument;
 class KisReferenceImagesLayer;
 
@@ -402,7 +403,22 @@ public:
      */
     void setStoryboardCommentList(const QVector<StoryboardComment> &storyboardCommentList, bool emitSignal = false);
 
+    /**
+     * @brief Returns the multi-track audio model for this document.
+     * Created lazily on first access.
+     */
+    KisAudioTrackModel *audioTrackModel();
+
+    /**
+     * @deprecated Use audioTrackModel() instead. Kept for backward compatibility.
+     * Returns source file paths from all clips across all tracks.
+     */
     QVector<QFileInfo> getAudioTracks() const;
+
+    /**
+     * @deprecated Use audioTrackModel() instead. Kept for backward compatibility.
+     * Clears the model and creates one track with one clip per file.
+     */
     void setAudioTracks(QVector<QFileInfo> f);
 
     void setAudioVolume(qreal level);

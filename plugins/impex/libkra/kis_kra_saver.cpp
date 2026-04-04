@@ -42,6 +42,9 @@
 #include "kis_keyframe_channel.h"
 #include <kis_time_span.h>
 #include "KisDocument.h"
+#include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
 #include <string>
 #include "kis_dom_utils.h"
 #include "kis_grid_config.h"
@@ -330,7 +333,8 @@ bool KisKraSaver::saveAnimationMetadata(KoStore *store, KisImageSP image, const 
 
 bool KisKraSaver::saveAudio(KoStore *store)
 {
-    if (m_d->doc->getAudioTracks().isEmpty())
+    KisAudioTrackModel *model = m_d->doc->audioTrackModel();
+    if (model->isEmpty() && m_d->doc->getAudioTracks().isEmpty())
         return true;
 
     if (!store->open(m_d->imageName + AUDIO_PATH + "index.xml")) {
@@ -338,9 +342,21 @@ bool KisKraSaver::saveAudio(KoStore *store)
         return false;
     }
 
-    QDomDocument audioDocument = m_d->doc->createDomDocument("audio-info", "1.1");
+    // Use v2.0 format when multi-track features are in use, otherwise v1.1 for backward compat
+    const bool useV2 = model->trackCount() > 1 ||
+                       (model->trackCount() == 1 && model->track(0)->clipCount() > 1) ||
+                       (model->trackCount() == 1 && model->track(0)->clipCount() == 1 &&
+                        !model->track(0)->clip(0)->isFullSource());
+
+    const QString version = useV2 ? "2.0" : "1.1";
+    QDomDocument audioDocument = m_d->doc->createDomDocument("audio-info", version);
     QDomElement root = audioDocument.documentElement();
-    saveAudioXML(audioDocument, root);
+
+    if (useV2) {
+        saveAudioXMLv2(audioDocument, root);
+    } else {
+        saveAudioXML(audioDocument, root);
+    }
 
     bool success = true;
     QByteArray byteArray = audioDocument.toByteArray();
@@ -891,6 +907,40 @@ bool KisKraSaver::saveAudioXML(QDomDocument& doc, QDomElement& element)
         element.appendChild(audioClips);
     }
 
+    return true;
+}
+
+bool KisKraSaver::saveAudioXMLv2(QDomDocument& doc, QDomElement& element)
+{
+    KisAudioTrackModel *model = m_d->doc->audioTrackModel();
+
+    QDomElement tracksElement = doc.createElement("audio_tracks");
+    tracksElement.setAttribute("version", "2.0");
+
+    for (int i = 0; i < model->trackCount(); ++i) {
+        KisAudioTrack *track = model->track(i);
+
+        QDomElement trackElement = doc.createElement("track");
+        trackElement.setAttribute("id", i);
+        trackElement.setAttribute("name", track->name());
+        trackElement.setAttribute("volume", track->volume());
+        trackElement.setAttribute("muted", track->isMuted() ? "true" : "false");
+        trackElement.setAttribute("solo", track->isSolo() ? "true" : "false");
+
+        for (KisAudioClip *clip : track->clips()) {
+            QDomElement clipElement = doc.createElement("clip");
+            clipElement.setAttribute("id", clip->id().toString());
+            clipElement.setAttribute("source", clip->sourceFilePath());
+            clipElement.setAttribute("timelineStart", clip->timelineStartFrame());
+            clipElement.setAttribute("inPoint", clip->inPointSeconds());
+            clipElement.setAttribute("duration", clip->durationSeconds());
+            trackElement.appendChild(clipElement);
+        }
+
+        tracksElement.appendChild(trackElement);
+    }
+
+    element.appendChild(tracksElement);
     return true;
 }
 

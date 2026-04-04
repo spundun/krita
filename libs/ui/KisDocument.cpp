@@ -107,6 +107,9 @@
 #include "KisPart.h"
 #include "KisApplication.h"
 #include "KisDocument.h"
+#include "audio/KisAudioTrackModel.h"
+#include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
 #include "KisImportExportManager.h"
 #include "KisView.h"
 #include "kis_grid_config.h"
@@ -393,8 +396,10 @@ public:
     StoryboardItemList m_storyboardItemList;
     QVector<StoryboardComment> m_storyboardCommentList;
 
-    QVector<QFileInfo> audioTracks;
-    qreal audioLevel = 1.0;
+    QVector<QFileInfo> audioTracks; // deprecated, kept for compatibility shims
+    qreal audioLevel = 1.0; // deprecated, kept for compatibility shims
+
+    KisAudioTrackModel *audioTrackModel {nullptr};
 
     QColor globalAssistantsColor;
     QList<KoColor> colorHistory;
@@ -514,6 +519,10 @@ void KisDocument::Private::copyFromImpl(const Private &rhs, KisDocument *q, KisD
         q->setStoryboardCommentList(rhs.m_storyboardCommentList);
         q->setAudioTracks(rhs.audioTracks);
         q->setAudioVolume(rhs.audioLevel);
+        if (rhs.audioTrackModel) {
+            delete audioTrackModel;
+            audioTrackModel = rhs.audioTrackModel->clone(q);
+        }
         q->setGridConfig(rhs.gridConfig);
     } else {
         // in CONSTRUCT mode, we cannot use the functions of KisDocument
@@ -526,6 +535,9 @@ void KisDocument::Private::copyFromImpl(const Private &rhs, KisDocument *q, KisD
         m_storyboardCommentList = rhs.m_storyboardCommentList;
         audioTracks = rhs.audioTracks;
         audioLevel = rhs.audioLevel;
+        if (rhs.audioTrackModel) {
+            audioTrackModel = rhs.audioTrackModel->clone(nullptr);
+        }
         gridConfig = rhs.gridConfig;
     }
     imageModifiedWithoutUndo = rhs.imageModifiedWithoutUndo;
@@ -2489,24 +2501,70 @@ void KisDocument::setStoryboardCommentList(const QVector<StoryboardComment> &sto
     }
 }
 
+KisAudioTrackModel *KisDocument::audioTrackModel()
+{
+    if (!d->audioTrackModel) {
+        d->audioTrackModel = new KisAudioTrackModel(this);
+        connect(d->audioTrackModel, &KisAudioTrackModel::sigTracksChanged,
+                this, &KisDocument::sigAudioTracksChanged);
+    }
+    return d->audioTrackModel;
+}
+
 QVector<QFileInfo> KisDocument::getAudioTracks() const {
+    // Backward-compatible shim: return all clip source files across all tracks
+    if (d->audioTrackModel && !d->audioTrackModel->isEmpty()) {
+        QVector<QFileInfo> files;
+        for (int i = 0; i < d->audioTrackModel->trackCount(); ++i) {
+            KisAudioTrack *track = d->audioTrackModel->track(i);
+            for (KisAudioClip *clip : track->clips()) {
+                files.append(QFileInfo(clip->sourceFilePath()));
+            }
+        }
+        return files;
+    }
     return d->audioTracks;
 }
 
 void KisDocument::setAudioTracks(QVector<QFileInfo> f)
 {
+    // Backward-compatible shim: create one track with one clip per file
     d->audioTracks = f;
+
+    KisAudioTrackModel *model = audioTrackModel();
+    model->clear();
+
+    if (!f.isEmpty()) {
+        KisAudioTrack *track = new KisAudioTrack(i18nc("Default audio track name", "Audio"), model);
+        track->setVolume(d->audioLevel);
+        for (const QFileInfo &file : f) {
+            KisAudioClip *clip = new KisAudioClip(file.absoluteFilePath(), 0, 0.0, 0.0, track);
+            track->addClip(clip);
+        }
+        model->addTrack(track);
+    }
+
     Q_EMIT sigAudioTracksChanged();
 }
 
 void KisDocument::setAudioVolume(qreal level)
 {
     d->audioLevel = level;
+
+    // Also update the first track's volume for consistency
+    if (d->audioTrackModel && d->audioTrackModel->trackCount() > 0) {
+        d->audioTrackModel->track(0)->setVolume(level);
+    }
+
     Q_EMIT sigAudioLevelChanged(level);
 }
 
 qreal KisDocument::getAudioLevel()
 {
+    // Prefer the model's first track volume if available
+    if (d->audioTrackModel && d->audioTrackModel->trackCount() > 0) {
+        return d->audioTrackModel->track(0)->volume();
+    }
     return d->audioLevel;
 }
 

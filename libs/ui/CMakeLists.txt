@@ -386,6 +386,9 @@ set(kritaui_LIB_SRCS
     animation/KisHDRMetadataOptions.cpp
     animation/KisDlgImportVideoAnimation.cpp
     animation/KisFrameDisplayProxy.cpp
+    audio/KisAudioClip.cpp
+    audio/KisAudioTrack.cpp
+    audio/KisAudioTrackModel.cpp
     input/kis_touch_shortcut.cpp
     kis_document_undo_store.cpp
     kis_gui_context_command.cpp
