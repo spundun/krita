@@ -48,6 +48,17 @@ public:
     bool removeTrack(int index);
 
     /**
+     * @brief Remove the track at the given index without deleting it.
+     * Caller takes ownership. Used by undo commands.
+     */
+    KisAudioTrack *takeTrack(int index);
+
+    /**
+     * @brief Insert a track at a specific index. Takes ownership.
+     */
+    void insertTrack(int index, KisAudioTrack *track);
+
+    /**
      * @brief Move a track from one index to another.
      */
     bool moveTrack(int from, int to);

@@ -389,6 +389,7 @@ set(kritaui_LIB_SRCS
     audio/KisAudioClip.cpp
     audio/KisAudioTrack.cpp
     audio/KisAudioTrackModel.cpp
+    audio/KisAudioUndoCommands.cpp
     input/kis_touch_shortcut.cpp
     kis_document_undo_store.cpp
     kis_gui_context_command.cpp

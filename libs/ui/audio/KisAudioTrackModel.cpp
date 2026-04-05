@@ -63,6 +63,29 @@ bool KisAudioTrackModel::removeTrack(int index)
     return true;
 }
 
+KisAudioTrack *KisAudioTrackModel::takeTrack(int index)
+{
+    if (index < 0 || index >= m_tracks.size()) return nullptr;
+
+    KisAudioTrack *track = m_tracks.takeAt(index);
+    track->setParent(nullptr);
+    Q_EMIT sigTrackRemoved(index);
+    Q_EMIT sigTracksChanged();
+    return track;
+}
+
+void KisAudioTrackModel::insertTrack(int index, KisAudioTrack *track)
+{
+    if (!track) return;
+
+    index = qBound(0, index, m_tracks.size());
+    track->setParent(this);
+    connectTrack(track);
+    m_tracks.insert(index, track);
+    Q_EMIT sigTrackAdded(index);
+    Q_EMIT sigTracksChanged();
+}
+
 bool KisAudioTrackModel::moveTrack(int from, int to)
 {
     if (from < 0 || from >= m_tracks.size()) return false;

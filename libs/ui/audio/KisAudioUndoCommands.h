@@ -1,0 +1,100 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Krita developers
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef KIS_AUDIO_UNDO_COMMANDS_H
+#define KIS_AUDIO_UNDO_COMMANDS_H
+
+#include "kundo2command.h"
+#include <kritaui_export.h>
+
+class KisAudioTrackModel;
+class KisAudioTrack;
+
+/**
+ * @brief Undo command for adding an audio track.
+ * Redo adds the track; undo removes it.
+ */
+class KRITAUI_EXPORT KisAddAudioTrackCommand : public KUndo2Command
+{
+public:
+    KisAddAudioTrackCommand(KisAudioTrackModel *model,
+                            KisAudioTrack *track,
+                            KUndo2Command *parent = nullptr);
+    ~KisAddAudioTrackCommand() override;
+
+    void redo() override;
+    void undo() override;
+
+private:
+    KisAudioTrackModel *m_model;
+    KisAudioTrack *m_track;
+    bool m_ownsTrack {false};
+};
+
+/**
+ * @brief Undo command for removing an audio track.
+ * Redo removes the track; undo re-adds it at the original index.
+ */
+class KRITAUI_EXPORT KisRemoveAudioTrackCommand : public KUndo2Command
+{
+public:
+    KisRemoveAudioTrackCommand(KisAudioTrackModel *model,
+                               int trackIndex,
+                               KUndo2Command *parent = nullptr);
+    ~KisRemoveAudioTrackCommand() override;
+
+    void redo() override;
+    void undo() override;
+
+private:
+    KisAudioTrackModel *m_model;
+    KisAudioTrack *m_track {nullptr};
+    int m_trackIndex;
+    bool m_ownsTrack {false};
+};
+
+/**
+ * @brief Undo command for toggling track mute state.
+ */
+class KRITAUI_EXPORT KisMuteAudioTrackCommand : public KUndo2Command
+{
+public:
+    KisMuteAudioTrackCommand(KisAudioTrack *track,
+                             bool muted,
+                             KUndo2Command *parent = nullptr);
+
+    void redo() override;
+    void undo() override;
+
+private:
+    KisAudioTrack *m_track;
+    bool m_before;
+    bool m_after;
+};
+
+/**
+ * @brief Undo command for changing track volume.
+ */
+class KRITAUI_EXPORT KisAudioTrackVolumeCommand : public KUndo2Command
+{
+public:
+    KisAudioTrackVolumeCommand(KisAudioTrack *track,
+                               qreal volume,
+                               KUndo2Command *parent = nullptr);
+
+    void redo() override;
+    void undo() override;
+
+    int id() const override;
+    bool mergeWith(const KUndo2Command *other) override;
+
+private:
+    KisAudioTrack *m_track;
+    qreal m_before;
+    qreal m_after;
+};
+
+#endif // KIS_AUDIO_UNDO_COMMANDS_H
