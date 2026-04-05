@@ -44,7 +44,6 @@ protected:
 
 private Q_SLOTS:
     void slotMuteToggled(bool checked);
-    void slotSoloToggled(bool checked);
     void slotVolumeChanged(int value);
 
 private:
@@ -59,7 +58,6 @@ private:
 
     // Header controls
     QToolButton *m_btnMute;
-    QToolButton *m_btnSolo;
     KisSliderSpinBox *m_volumeSlider;
 
     static const int HEADER_WIDTH = 200;

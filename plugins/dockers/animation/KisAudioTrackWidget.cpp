@@ -54,15 +54,6 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
     m_btnMute->setAutoRaise(true);
     headerLayout->addWidget(m_btnMute);
 
-    m_btnSolo = new QToolButton(header);
-    m_btnSolo->setText(i18nc("Solo button label", "S"));
-    m_btnSolo->setCheckable(true);
-    m_btnSolo->setChecked(track->isSolo());
-    m_btnSolo->setToolTip(i18n("Solo track"));
-    m_btnSolo->setFixedSize(22, 22);
-    m_btnSolo->setAutoRaise(true);
-    headerLayout->addWidget(m_btnSolo);
-
     m_volumeSlider = new KisSliderSpinBox(header);
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setValue(qRound(track->volume() * 100));
@@ -71,7 +62,6 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
     headerLayout->addWidget(m_volumeSlider);
 
     connect(m_btnMute, &QToolButton::toggled, this, &KisAudioTrackWidget::slotMuteToggled);
-    connect(m_btnSolo, &QToolButton::toggled, this, &KisAudioTrackWidget::slotSoloToggled);
     connect(m_volumeSlider, SIGNAL(valueChanged(int)), this, SLOT(slotVolumeChanged(int)));
 
     connect(track, &KisAudioTrack::sigTrackPropertyChanged, this, &KisAudioTrackWidget::updateControls);
@@ -186,11 +176,6 @@ void KisAudioTrackWidget::slotMuteToggled(bool checked)
     // update() is called via sigTrackPropertyChanged -> updateControls
 }
 
-void KisAudioTrackWidget::slotSoloToggled(bool checked)
-{
-    m_track->setSolo(checked);
-}
-
 void KisAudioTrackWidget::slotVolumeChanged(int value)
 {
     m_track->setVolume(value / 100.0);
@@ -199,7 +184,6 @@ void KisAudioTrackWidget::slotVolumeChanged(int value)
 void KisAudioTrackWidget::updateControls()
 {
     m_btnMute->setChecked(m_track->isMuted());
-    m_btnSolo->setChecked(m_track->isSolo());
     m_volumeSlider->setValue(qRound(m_track->volume() * 100));
     update();
 }
