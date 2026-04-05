@@ -44,8 +44,8 @@ void KisAudioTrackContainerWidget::setTrackModel(KisAudioTrackModel *model)
     m_model = model;
 
     if (m_model) {
-        connect(m_model, &KisAudioTrackModel::sigTracksChanged,
-                this, &KisAudioTrackContainerWidget::rebuildTrackWidgets);
+        // Only rebuild on structural changes (add/remove), not property changes
+        // (mute/solo/volume). Property changes are handled by individual track widgets.
         connect(m_model, &KisAudioTrackModel::sigTrackAdded,
                 this, &KisAudioTrackContainerWidget::rebuildTrackWidgets);
         connect(m_model, &KisAudioTrackModel::sigTrackRemoved,

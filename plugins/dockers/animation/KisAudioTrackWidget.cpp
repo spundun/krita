@@ -183,21 +183,17 @@ void KisAudioTrackWidget::contextMenuEvent(QContextMenuEvent *event)
 void KisAudioTrackWidget::slotMuteToggled(bool checked)
 {
     m_track->setMuted(checked);
-    update();
-    Q_EMIT sigTrackChanged();
+    // update() is called via sigTrackPropertyChanged -> updateControls
 }
 
 void KisAudioTrackWidget::slotSoloToggled(bool checked)
 {
     m_track->setSolo(checked);
-    update();
-    Q_EMIT sigTrackChanged();
 }
 
 void KisAudioTrackWidget::slotVolumeChanged(int value)
 {
     m_track->setVolume(value / 100.0);
-    Q_EMIT sigTrackChanged();
 }
 
 void KisAudioTrackWidget::updateControls()

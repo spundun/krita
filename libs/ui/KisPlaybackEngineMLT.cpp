@@ -672,15 +672,27 @@ void KisPlaybackEngineMLT::throttledSetSpeed(const double speed)
 
 void KisPlaybackEngineMLT::setAudioVolume(qreal volumeNormalized)
 {
-    if (!m_d->pullConsumer || !m_d->pushConsumer) return;
+    qWarning() << "setAudioVolume called with" << volumeNormalized;
+    qWarning() << "  pullConsumer=" << (void*)m_d->pullConsumer.data()
+               << " pushConsumer=" << (void*)m_d->pushConsumer.data();
+
+    if (!m_d->pullConsumer || !m_d->pushConsumer) {
+        qWarning() << "  consumer is null, returning early";
+        return;
+    }
 
     if (m_d->mute) {
+        qWarning() << "  setting volume to 0 (muted)";
         m_d->pullConsumer->set("volume", 0.0);
+        qWarning() << "  pullConsumer done";
         m_d->pushConsumer->set("volume", 0.0);
+        qWarning() << "  pushConsumer done";
     } else {
+        qWarning() << "  setting volume to" << volumeNormalized;
         m_d->pullConsumer->set("volume", volumeNormalized);
         m_d->pushConsumer->set("volume", volumeNormalized);
     }
+    qWarning() << "setAudioVolume done";
 }
 
 KisPlaybackEngineMLT::FrameWaitingInterface *KisPlaybackEngineMLT::frameWaitingInterface()
@@ -698,11 +710,19 @@ void KisPlaybackEngineMLT::setDropFramesMode(bool value)
 
 void KisPlaybackEngineMLT::setMute(bool val)
 {
+    qWarning() << "setMute called with val=" << val;
     m_d->mute = val;
+
+    qWarning() << "setMute: activeCanvas=" << (void*)activeCanvas();
+    if (activeCanvas()) {
+        qWarning() << "setMute: animationState=" << (void*)activeCanvas()->animationState();
+    }
 
     if (activeCanvas() && activeCanvas()->animationState()) {
         qreal currentVolume = activeCanvas()->animationState()->currentVolume();
+        qWarning() << "setMute: calling setAudioVolume with" << currentVolume;
         setAudioVolume(currentVolume);
+        qWarning() << "setMute: done";
     }
 }
 
