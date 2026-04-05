@@ -71,6 +71,22 @@ void KisAudioTrackContainerWidget::setFramerate(int fps)
     }
 }
 
+void KisAudioTrackContainerWidget::setFrameOffset(int offset)
+{
+    m_frameOffset = offset;
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        w->setFrameOffset(offset);
+    }
+}
+
+void KisAudioTrackContainerWidget::setFrameWidth(qreal pixelsPerFrame)
+{
+    m_pixelsPerFrame = pixelsPerFrame;
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        w->setFrameWidth(pixelsPerFrame);
+    }
+}
+
 void KisAudioTrackContainerWidget::setDocumentEndFrame(int endFrame)
 {
     m_documentEndFrame = endFrame;
@@ -95,6 +111,8 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
         KisAudioTrackWidget *trackWidget = new KisAudioTrackWidget(m_model->track(i), m_tracksContainer);
         trackWidget->setFramerate(m_framerate);
         trackWidget->setDocumentEndFrame(m_documentEndFrame);
+        trackWidget->setFrameOffset(m_frameOffset);
+        trackWidget->setFrameWidth(m_pixelsPerFrame);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
         m_tracksLayout->insertWidget(m_trackWidgets.size(), trackWidget);
