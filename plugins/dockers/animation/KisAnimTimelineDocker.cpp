@@ -376,7 +376,6 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         QString trackName = info.baseName();
         KisAudioTrack *track = new KisAudioTrack(trackName, model);
         qreal duration = KisAudioClip::probeFileDuration(info.absoluteFilePath());
-        qWarning() << "Audio import: probed duration =" << duration << "seconds for" << info.fileName();
         KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, duration, track);
         track->addClip(clip);
         model->addTrack(track);
