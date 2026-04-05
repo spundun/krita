@@ -32,6 +32,8 @@ public:
     void setTrackModel(KisAudioTrackModel *model);
     void setFramerate(int fps);
     void setDocumentEndFrame(int endFrame);
+    void setFrameOffset(int offset);
+    void setFrameWidth(qreal pixelsPerFrame);
 
 Q_SIGNALS:
     void sigTracksModified();
@@ -47,6 +49,8 @@ private:
     QVector<KisAudioTrackWidget *> m_trackWidgets;
     int m_framerate {24};
     int m_documentEndFrame {100};
+    int m_frameOffset {0};
+    qreal m_pixelsPerFrame {10.0};
 };
 
 #endif // KIS_AUDIO_TRACK_CONTAINER_WIDGET_H

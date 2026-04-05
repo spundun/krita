@@ -52,6 +52,8 @@
 #include "audio/KisAudioClip.h"
 
 #include <QMessageBox>
+#include <QScrollBar>
+#include <QHeaderView>
 #include "kis_time_span.h"
 #include "kis_animation_frame_cache.h"
 #include "kis_image_animation_interface.h"
@@ -300,6 +302,17 @@ struct KisAnimTimelineDocker::Private
 
         // Audio container starts hidden until tracks exist
         audioTrackContainer->setVisible(false);
+
+        // Sync horizontal scroll between frames view and audio tracks
+        QObject::connect(framesView->horizontalScrollBar(), &QScrollBar::valueChanged,
+                         audioTrackContainer, [this](int value) {
+            int colWidth = framesView->horizontalHeader()->defaultSectionSize();
+            if (colWidth > 0) {
+                int frameOffset = value / colWidth;
+                audioTrackContainer->setFrameOffset(frameOffset);
+                audioTrackContainer->setFrameWidth(static_cast<qreal>(colWidth));
+            }
+        });
 
         connect(titlebar->removeAudioAction, &QAction::triggered, framesView, [&](){framesView->slotAudioChannelRemove();});
         connect(titlebar->muteAudioAction, &QAction::triggered, framesView, &KisAnimTimelineFramesView::slotAudioChannelMute);
