@@ -55,6 +55,7 @@
 #include <QScrollBar>
 #include <QHeaderView>
 #include "kis_time_span.h"
+#include "audio/KisAudioUndoCommands.h"
 #include "kis_animation_frame_cache.h"
 #include "kis_image_animation_interface.h"
 #include "kis_signal_auto_connection.h"
@@ -374,11 +375,17 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         KisAudioTrackModel *model = doc->audioTrackModel();
 
         QString trackName = info.baseName();
-        KisAudioTrack *track = new KisAudioTrack(trackName, model);
+        KisAudioTrack *track = new KisAudioTrack(trackName);
         qreal duration = KisAudioClip::probeFileDuration(info.absoluteFilePath());
         KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, duration, track);
         track->addClip(clip);
-        model->addTrack(track);
+
+        KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
+        applicator->applyCommand(cmd);
+        applicator->end();
 
         m_d->canvas->animationState()->setupAudioTracks();
     });
@@ -410,11 +417,17 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         // Create a new track with the recorded clip
         QString trackName = i18nc("Recorded audio track name", "Recording %1",
                                   model->trackCount() + 1);
-        KisAudioTrack *track = new KisAudioTrack(trackName, model);
+        KisAudioTrack *track = new KisAudioTrack(trackName);
         qreal duration = KisAudioClip::probeFileDuration(filePath);
         KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, duration, track);
         track->addClip(clip);
-        model->addTrack(track);
+
+        KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
+        applicator->applyCommand(cmd);
+        applicator->end();
 
         // Trigger audio setup so MLT picks up the new track
         m_d->canvas->animationState()->setupAudioTracks();
