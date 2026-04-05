@@ -6,6 +6,9 @@
 
 #include "KisAudioClip.h"
 
+#include <QProcess>
+#include <QStandardPaths>
+
 KisAudioClip::KisAudioClip(QObject *parent)
     : QObject(parent)
     , m_id(QUuid::createUuid())
@@ -100,4 +103,27 @@ KisAudioClip *KisAudioClip::clone(QObject *parent) const
                                           m_durationSeconds,
                                           parent);
     return copy;
+}
+
+qreal KisAudioClip::probeFileDuration(const QString &filePath)
+{
+    QString ffprobePath = QStandardPaths::findExecutable("ffprobe");
+    if (ffprobePath.isEmpty()) return 0.0;
+
+    QProcess ffprobe;
+    ffprobe.start(ffprobePath, {
+        "-v", "quiet",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        filePath
+    });
+
+    if (!ffprobe.waitForFinished(5000)) {
+        ffprobe.kill();
+        return 0.0;
+    }
+
+    bool ok = false;
+    qreal duration = ffprobe.readAllStandardOutput().trimmed().toDouble(&ok);
+    return ok ? duration : 0.0;
 }

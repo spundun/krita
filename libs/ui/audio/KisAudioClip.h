@@ -60,6 +60,12 @@ public:
      */
     KisAudioClip *clone(QObject *parent = nullptr) const;
 
+    /**
+     * @brief Probe the duration of an audio file using ffprobe.
+     * @return Duration in seconds, or 0.0 if probing fails.
+     */
+    static qreal probeFileDuration(const QString &filePath);
+
 Q_SIGNALS:
     void sigChanged();
 

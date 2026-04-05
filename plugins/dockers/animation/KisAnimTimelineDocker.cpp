@@ -362,7 +362,8 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
 
         QString trackName = info.baseName();
         KisAudioTrack *track = new KisAudioTrack(trackName, model);
-        KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, 0.0, track);
+        qreal duration = KisAudioClip::probeFileDuration(info.absoluteFilePath());
+        KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, duration, track);
         track->addClip(clip);
         model->addTrack(track);
 
@@ -397,7 +398,8 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         QString trackName = i18nc("Recorded audio track name", "Recording %1",
                                   model->trackCount() + 1);
         KisAudioTrack *track = new KisAudioTrack(trackName, model);
-        KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, 0.0, track);
+        qreal duration = KisAudioClip::probeFileDuration(filePath);
+        KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, duration, track);
         track->addClip(clip);
         model->addTrack(track);
 
