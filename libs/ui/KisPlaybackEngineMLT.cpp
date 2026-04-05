@@ -631,7 +631,7 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
         if (activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
             setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
         } else {
-            setupProducer(animationState->mediaInfo());
+            setupProducer(boost::none);
         }
     }
 

@@ -226,7 +226,6 @@ public:
     KisCanvas2 *canvas;
     PlaybackState state;
     QScopedPointer<KisFrameDisplayProxy> displayProxy;
-    QScopedPointer<QFileInfo> media; // TODO: Should we just get this from the document instead?
     QScopedPointer<CanvasPlaybackEnvironment> playbackEnvironment;
 
     QTimer m_statsTimer;
@@ -272,11 +271,7 @@ PlaybackState KisCanvasAnimationState::playbackState()
 
 boost::optional<QFileInfo> KisCanvasAnimationState::mediaInfo()
 {
-    if (m_d->media) {
-        return boost::optional<QFileInfo>(*m_d->media);
-    } else {
-        return boost::none;
-    }
+    return boost::none;
 }
 
 qreal KisCanvasAnimationState::currentVolume()
@@ -325,19 +320,7 @@ void KisCanvasAnimationState::setupAudioTracks()
     if (doc) {
         KisAudioTrackModel *model = doc->audioTrackModel();
 
-        if (model->isEmpty() && doc->getAudioTracks().isEmpty()) {
-            m_d->media.reset();
-        } else {
-            // Set media info from first clip for backward compatibility
-            QVector<QFileInfo> files = doc->getAudioTracks();
-            if (!files.isEmpty()) {
-                QFileInfo toLoad = files.first();
-                if (toLoad.exists()) {
-                    m_d->media.reset(new QFileInfo(toLoad));
-                }
-            }
-
-            // Once media is attached we upgrade to the MLT-based playbackEngine...
+        if (!model->isEmpty()) {
             KisPart::instance()->upgradeToPlaybackEngineMLT(m_d->canvas);
         }
 
