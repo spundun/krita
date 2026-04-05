@@ -550,6 +550,11 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
             this->disconnect(image->animationInterface());
             image->animationInterface()->disconnect(this);
         }
+
+        // Disconnect old audio track model
+        if (activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
+            activeCanvas()->imageView()->document()->audioTrackModel()->disconnect(this);
+        }
     }
 
     StopAndResume stopResume(m_d.data(), true);
@@ -571,6 +576,18 @@ void KisPlaybackEngineMLT::setCanvas(KoCanvasBase *p_canvas)
                 setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
             }
         });
+
+        // Per-track mute/solo: rebuild the audio mix immediately.
+        // Playback restarts from the beginning — acceptable tradeoff
+        // vs. the complexity of mid-playback producer hot-swap.
+        if (activeCanvas()->imageView() && activeCanvas()->imageView()->document()) {
+            KisAudioTrackModel *trackModel = activeCanvas()->imageView()->document()->audioTrackModel();
+            connect(trackModel, &KisAudioTrackModel::sigTracksChanged, this, [this](){
+                if (!activeCanvas() || !activeCanvas()->imageView() || !activeCanvas()->imageView()->document()) return;
+                StopAndResume callbackStopResume(m_d.data());
+                setupFromTrackModel(activeCanvas()->imageView()->document()->audioTrackModel());
+            });
+        }
 
         connect(animationState, &KisCanvasAnimationState::sigPlaybackSpeedChanged, this, [this](qreal value){
             m_d->sigSetPlaybackSpeed->start(value);
