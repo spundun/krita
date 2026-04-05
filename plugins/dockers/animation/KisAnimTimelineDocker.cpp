@@ -508,6 +508,14 @@ void KisAnimTimelineDocker::setCanvas(KoCanvasBase * canvas)
             KisImageAnimationInterface *animInterface = m_d->canvas->image()->animationInterface();
             m_d->audioTrackContainer->setFramerate(animInterface->framerate());
             m_d->audioTrackContainer->setDocumentEndFrame(animInterface->documentPlaybackRange().end());
+
+            // Set initial frame width and offset from the frames view
+            int colWidth = m_d->framesView->horizontalHeader()->defaultSectionSize();
+            int scrollValue = m_d->framesView->horizontalScrollBar()->value();
+            if (colWidth > 0) {
+                m_d->audioTrackContainer->setFrameWidth(static_cast<qreal>(colWidth));
+                m_d->audioTrackContainer->setFrameOffset(scrollValue / colWidth);
+            }
         }
 
         updateFrameCache();
