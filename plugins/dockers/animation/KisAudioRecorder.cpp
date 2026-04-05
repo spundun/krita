@@ -6,57 +6,22 @@
 
 #include "KisAudioRecorder.h"
 
-#ifdef HAVE_QT_MULTIMEDIA
-
-#include <QMediaCaptureSession>
-#include <QMediaRecorder>
-#include <QAudioInput>
-#include <QMediaFormat>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QDir>
 #include <QDateTime>
-#include <QUrl>
 
 #include <klocalizedstring.h>
-#include "kis_debug.h"
 
 KisAudioRecorder::KisAudioRecorder(QObject *parent)
     : QObject(parent)
 {
-    m_audioInput.reset(new QAudioInput(this));
-    m_captureSession.reset(new QMediaCaptureSession(this));
-    m_recorder.reset(new QMediaRecorder(this));
-
-    m_captureSession->setAudioInput(m_audioInput.data());
-    m_captureSession->setRecorder(m_recorder.data());
-
-    // Configure for WAV output (uncompressed, maximum compatibility)
-    QMediaFormat format;
-    format.setFileFormat(QMediaFormat::Wave);
-    format.setAudioCodec(QMediaFormat::AudioCodec::Wave);
-    m_recorder->setMediaFormat(format);
-    m_recorder->setQuality(QMediaRecorder::HighQuality);
-
-    connect(m_recorder.data(), &QMediaRecorder::recorderStateChanged, this,
-            [this](QMediaRecorder::RecorderState state) {
-                if (state == QMediaRecorder::StoppedState && m_recording) {
-                    m_recording = false;
-                    Q_EMIT sigRecordingFinished(m_outputFile);
-                }
-            });
-
-    connect(m_recorder.data(), &QMediaRecorder::errorOccurred, this,
-            [this](QMediaRecorder::Error error, const QString &errorString) {
-                Q_UNUSED(error);
-                m_recording = false;
-                Q_EMIT sigRecordingError(errorString);
-            });
 }
 
 KisAudioRecorder::~KisAudioRecorder()
 {
     if (m_recording) {
-        m_recorder->stop();
+        stopRecording();
     }
 }
 
@@ -69,36 +34,76 @@ bool KisAudioRecorder::startRecording()
 {
     if (m_recording) return false;
 
-    // Generate output path in temp directory
+    // Find ffmpeg
+    QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
+    if (ffmpegPath.isEmpty()) {
+        Q_EMIT sigRecordingError(i18nc("Error message", "FFmpeg not found. Please install FFmpeg to enable audio recording."));
+        return false;
+    }
+
+    // Generate output path
     QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
     m_outputFile = QDir(tempDir).filePath(QString("krita_recording_%1.wav").arg(timestamp));
 
-    m_recorder->setOutputLocation(QUrl::fromLocalFile(m_outputFile));
-    m_recorder->record();
+    // Start ffmpeg: capture from ALSA default device, write WAV
+    // Using ALSA directly is more reliable than PulseAudio in virtualized environments
+    m_ffmpegProcess.reset(new QProcess(this));
 
-    if (m_recorder->recorderState() == QMediaRecorder::RecordingState) {
-        m_recording = true;
-        dbgKrita << "Audio recording started:" << m_outputFile;
-        return true;
-    } else {
-        dbgKrita << "Audio recording failed to start";
-        Q_EMIT sigRecordingError(i18nc("Error message", "Failed to start audio recording. Check microphone permissions."));
+    QStringList args;
+    args << "-f" << "alsa"          // ALSA input
+         << "-i" << "default"       // default capture device
+         << "-ac" << "1"            // mono (sufficient for voice)
+         << "-ar" << "44100"        // 44.1kHz sample rate
+         << "-y"                    // overwrite output
+         << m_outputFile;
+
+    connect(m_ffmpegProcess.data(), &QProcess::errorOccurred, this,
+            [this](QProcess::ProcessError error) {
+                Q_UNUSED(error);
+                m_recording = false;
+                Q_EMIT sigRecordingError(
+                    i18nc("Error message", "Audio recording failed: %1", m_ffmpegProcess->errorString()));
+            });
+
+    m_ffmpegProcess->start(ffmpegPath, args);
+
+    if (!m_ffmpegProcess->waitForStarted(3000)) {
+        Q_EMIT sigRecordingError(i18nc("Error message", "Failed to start FFmpeg for audio recording."));
         return false;
     }
+
+    m_recording = true;
+    qWarning() << "Audio recording started:" << m_outputFile;
+    return true;
 }
 
 void KisAudioRecorder::stopRecording()
 {
-    if (!m_recording) return;
+    if (!m_recording || !m_ffmpegProcess) return;
 
-    m_recorder->stop();
-    dbgKrita << "Audio recording stopped:" << m_outputFile;
+    // Send 'q' to FFmpeg's stdin for graceful shutdown (finalizes WAV header)
+    m_ffmpegProcess->write("q");
+    m_ffmpegProcess->closeWriteChannel();
+
+    if (!m_ffmpegProcess->waitForFinished(5000)) {
+        // If graceful shutdown fails, terminate
+        m_ffmpegProcess->terminate();
+        m_ffmpegProcess->waitForFinished(2000);
+    }
+
+    m_recording = false;
+    qWarning() << "Audio recording stopped:" << m_outputFile;
+
+    QFileInfo fi(m_outputFile);
+    if (fi.exists() && fi.size() > 44) { // WAV header is 44 bytes
+        Q_EMIT sigRecordingFinished(m_outputFile);
+    } else {
+        Q_EMIT sigRecordingError(i18nc("Error message", "Recording produced no audio data."));
+    }
 }
 
 QString KisAudioRecorder::lastRecordedFile() const
 {
     return m_outputFile;
 }
-
-#endif // HAVE_QT_MULTIMEDIA

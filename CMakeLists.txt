@@ -581,13 +581,6 @@ if (QT_MAJOR_VERSION STREQUAL "6")
     find_package(Qt${QT_MAJOR_VERSION} ${MIN_QT_VERSION}
         OPTIONAL_COMPONENTS
         WaylandClient
-        Multimedia
-    )
-    set_package_properties(Qt6Multimedia PROPERTIES
-        DESCRIPTION "Qt Multimedia module"
-        URL "https://doc.qt.io/qt-6/qtmultimedia-index.html"
-        TYPE OPTIONAL
-        PURPOSE "Required for audio recording in the animation timeline"
     )
 
     find_package(KF6 ${MIN_FRAMEWORKS_VERSION}
@@ -1357,9 +1350,6 @@ if (Mlt7_FOUND)
 endif()
 macro_bool_to_01(Mlt7_FOUND HAVE_MLT)
 configure_file(config-mlt.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-mlt.h)
-
-macro_bool_to_01(Qt6Multimedia_FOUND HAVE_QT_MULTIMEDIA)
-configure_file(config-qtmultimedia.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-qtmultimedia.h)
 
 find_package(LibMyPaint 1.4.0)
 set_package_properties(LibMyPaint PROPERTIES
