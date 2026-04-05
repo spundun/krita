@@ -45,6 +45,8 @@
 #include "KisAnimTimelineFramesView.h"
 #include "KisAudioTrackContainerWidget.h"
 #include "KisAudioRecorder.h"
+#include "KisImportExportManager.h"
+#include <QStandardPaths>
 #include "audio/KisAudioTrackModel.h"
 #include "audio/KisAudioTrack.h"
 #include "audio/KisAudioClip.h"
@@ -299,7 +301,6 @@ struct KisAnimTimelineDocker::Private
         // Audio container starts hidden until tracks exist
         audioTrackContainer->setVisible(false);
 
-        connect(titlebar->importAudioAction, &QAction::triggered, framesView, &KisAnimTimelineFramesView::slotSelectAudioChannelFile);
         connect(titlebar->removeAudioAction, &QAction::triggered, framesView, [&](){framesView->slotAudioChannelRemove();});
         connect(titlebar->muteAudioAction, &QAction::triggered, framesView, &KisAnimTimelineFramesView::slotAudioChannelMute);
         connect(titlebar->volumeSlider, SIGNAL(valueChanged(int)), framesView, SLOT(slotAudioVolumeChanged(int)));
@@ -345,6 +346,28 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         using namespace KisWidgetConnectionUtils;
         connectControl(m_d->titlebar->sbSpeed, &m_d->controlsModel, "playbackSpeedDenorm");
     }
+
+    // Import Audio: add as a new track instead of replacing
+    connect(m_d->titlebar->importAudioAction, &QAction::triggered, this, [this]() {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        QString defaultDir = QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+        const QString result = KisImportExportManager::askForAudioFileName(defaultDir, this);
+        const QFileInfo info(result);
+
+        if (!info.exists()) return;
+
+        KisDocument *doc = static_cast<KisDocument*>(m_d->canvas->imageView()->document());
+        KisAudioTrackModel *model = doc->audioTrackModel();
+
+        QString trackName = info.baseName();
+        KisAudioTrack *track = new KisAudioTrack(trackName, model);
+        KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, 0.0, track);
+        track->addClip(clip);
+        model->addTrack(track);
+
+        m_d->canvas->animationState()->setupAudioTracks();
+    });
 
     m_d->audioRecorder = new KisAudioRecorder(this);
 

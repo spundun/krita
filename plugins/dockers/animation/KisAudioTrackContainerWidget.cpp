@@ -95,4 +95,7 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
 
     // Show/hide based on whether we have tracks
     setVisible(m_model->trackCount() > 0);
+
+    // Cap height so audio tracks don't squeeze the animation layers
+    setMaximumHeight(50);
 }
