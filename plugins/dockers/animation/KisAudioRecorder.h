@@ -7,25 +7,22 @@
 #ifndef KIS_AUDIO_RECORDER_H
 #define KIS_AUDIO_RECORDER_H
 
-#include <config-qtmultimedia.h>
-
-#ifdef HAVE_QT_MULTIMEDIA
-
 #include <QObject>
 #include <QScopedPointer>
 #include <QString>
 
-class QMediaCaptureSession;
-class QMediaRecorder;
-class QAudioInput;
+class QProcess;
 
 /**
- * @brief Simple audio recorder that captures microphone input to a WAV file.
+ * @brief Simple audio recorder that captures microphone input to a WAV file
+ * using FFmpeg as a subprocess.
+ *
+ * Uses `ffmpeg -f alsa -i default` for recording, which is more reliable
+ * than Qt Multimedia in virtualized environments (e.g., ChromeOS containers).
  *
  * Usage:
- *   recorder->startRecording();  // starts capturing to a temp file
- *   recorder->stopRecording();   // stops and emits sigRecordingFinished
- *   // connect to sigRecordingFinished to get the file path
+ *   recorder->startRecording();  // starts FFmpeg capture to a temp file
+ *   recorder->stopRecording();   // stops FFmpeg and emits sigRecordingFinished
  */
 class KisAudioRecorder : public QObject
 {
@@ -39,7 +36,7 @@ public:
 
     /**
      * @brief Start recording audio from the default microphone.
-     * @return true if recording started successfully.
+     * @return true if the FFmpeg process started successfully.
      */
     bool startRecording();
 
@@ -54,23 +51,13 @@ public:
     QString lastRecordedFile() const;
 
 Q_SIGNALS:
-    /**
-     * @brief Emitted when recording finishes with the path to the WAV file.
-     */
     void sigRecordingFinished(const QString &filePath);
-
-    /**
-     * @brief Emitted if recording fails.
-     */
     void sigRecordingError(const QString &errorMessage);
 
 private:
-    QScopedPointer<QMediaCaptureSession> m_captureSession;
-    QScopedPointer<QMediaRecorder> m_recorder;
-    QScopedPointer<QAudioInput> m_audioInput;
+    QScopedPointer<QProcess> m_ffmpegProcess;
     QString m_outputFile;
     bool m_recording {false};
 };
 
-#endif // HAVE_QT_MULTIMEDIA
 #endif // KIS_AUDIO_RECORDER_H

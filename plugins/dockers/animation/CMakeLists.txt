@@ -52,10 +52,6 @@ generate_export_header(kritaanimationdocker_static BASE_NAME kritaanimationdocke
 
 target_link_libraries(kritaanimationdocker_static kritaui kritawidgets)
 
-if (Qt6Multimedia_FOUND)
-    target_link_libraries(kritaanimationdocker_static Qt6::Multimedia)
-endif()
-
 kis_add_library(kritaanimationdocker MODULE KisAnimDockers.cpp)
 
 target_link_libraries(kritaanimationdocker kritaanimationdocker_static)

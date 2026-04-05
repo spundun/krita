@@ -7,7 +7,6 @@
  */
 
 #include "KisAnimTimelineDocker.h"
-#include <config-qtmultimedia.h>
 
 #include <QPointer>
 #include "QHBoxLayout"
@@ -49,6 +48,8 @@
 #include "audio/KisAudioTrackModel.h"
 #include "audio/KisAudioTrack.h"
 #include "audio/KisAudioClip.h"
+
+#include <QMessageBox>
 #include "kis_time_span.h"
 #include "kis_animation_frame_cache.h"
 #include "kis_image_animation_interface.h"
@@ -149,11 +150,7 @@ KisAnimTimelineDockerTitlebar::KisAnimTimelineDockerTitlebar(QWidget* parent) :
             strImportAudio = QString(i18nc("@item:inmenu Load audio file into Krita from disk.", "Import Audio..."));
             importAudioAction = new QAction(strImportAudio, audioMenu);
 
-#ifdef HAVE_QT_MULTIMEDIA
             recordAudioAction = new QAction(i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."), audioMenu);
-#else
-            recordAudioAction = nullptr;
-#endif
 
             removeAudioAction = new QAction(i18nc("@item:inmenu", "Remove audio"), audioMenu);
 
@@ -175,9 +172,7 @@ KisAnimTimelineDockerTitlebar::KisAnimTimelineDockerTitlebar(QWidget* parent) :
             audioMenu->addSeparator();
 
             audioMenu->addAction(importAudioAction);
-#ifdef HAVE_QT_MULTIMEDIA
             audioMenu->addAction(recordAudioAction);
-#endif
             audioMenu->addAction(removeAudioAction);
 
             audioMenu->addSeparator();
@@ -316,9 +311,7 @@ struct KisAnimTimelineDocker::Private
     QSplitter *splitter;
     KisAnimTimelineDockerTitlebar *titlebar;
 
-#ifdef HAVE_QT_MULTIMEDIA
     KisAudioRecorder *audioRecorder {nullptr};
-#endif
 
     QPointer<KisCanvas2> canvas;
     KisPlaybackEngine *playbackEngine {nullptr};
@@ -353,7 +346,6 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         connectControl(m_d->titlebar->sbSpeed, &m_d->controlsModel, "playbackSpeedDenorm");
     }
 
-#ifdef HAVE_QT_MULTIMEDIA
     m_d->audioRecorder = new KisAudioRecorder(this);
 
     connect(m_d->titlebar->recordAudioAction, &QAction::triggered, this, [this]() {
@@ -395,7 +387,6 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
             i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
         qWarning() << "Audio recording error:" << error;
     });
-#endif
 
     // Watch for KisPlaybackEngine changes and initialize current one..
     connect(KisPart::instance(), &KisPart::playbackEngineChanged, this, &KisAnimTimelineDocker::setPlaybackEngine);
