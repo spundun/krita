@@ -672,7 +672,9 @@ void KisPlaybackEngineMLT::throttledSetSpeed(const double speed)
 
 void KisPlaybackEngineMLT::setAudioVolume(qreal volumeNormalized)
 {
-    if (!m_d->pullConsumer || !m_d->pushConsumer) return;
+    if (!m_d->pullConsumer || !m_d->pushConsumer) {
+        return;
+    }
 
     if (m_d->mute) {
         m_d->pullConsumer->set("volume", 0.0);
