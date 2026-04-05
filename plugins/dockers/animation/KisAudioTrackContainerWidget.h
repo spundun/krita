@@ -13,6 +13,7 @@
 class KisAudioTrackModel;
 class KisAudioTrackWidget;
 class QVBoxLayout;
+class QScrollArea;
 class QToolButton;
 
 /**
@@ -40,6 +41,8 @@ private Q_SLOTS:
 
 private:
     KisAudioTrackModel *m_model {nullptr};
+    QScrollArea *m_scrollArea;
+    QWidget *m_tracksContainer;
     QVBoxLayout *m_tracksLayout;
     QVector<KisAudioTrackWidget *> m_trackWidgets;
     int m_framerate {24};

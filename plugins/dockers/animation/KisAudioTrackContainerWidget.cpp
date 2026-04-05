@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 #include <QToolButton>
 #include <QLabel>
+#include <QScrollArea>
 
 #include <KoIcon.h>
 #include <klocalizedstring.h>
@@ -23,12 +24,19 @@ KisAudioTrackContainerWidget::KisAudioTrackContainerWidget(QWidget *parent)
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
-    m_tracksLayout = new QVBoxLayout();
+    m_scrollArea = new QScrollArea(this);
+    m_scrollArea->setWidgetResizable(true);
+    m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scrollArea->setFrameShape(QFrame::NoFrame);
+
+    m_tracksContainer = new QWidget();
+    m_tracksLayout = new QVBoxLayout(m_tracksContainer);
     m_tracksLayout->setContentsMargins(0, 0, 0, 0);
     m_tracksLayout->setSpacing(0);
-    mainLayout->addLayout(m_tracksLayout);
+    m_tracksLayout->addStretch();
 
-    mainLayout->addStretch();
+    m_scrollArea->setWidget(m_tracksContainer);
+    mainLayout->addWidget(m_scrollArea);
 }
 
 KisAudioTrackContainerWidget::~KisAudioTrackContainerWidget()
@@ -82,20 +90,20 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
 
     if (!m_model) return;
 
-    // Create one widget per track
+    // Create one widget per track (inserted before the stretch)
     for (int i = 0; i < m_model->trackCount(); ++i) {
-        KisAudioTrackWidget *trackWidget = new KisAudioTrackWidget(m_model->track(i), this);
+        KisAudioTrackWidget *trackWidget = new KisAudioTrackWidget(m_model->track(i), m_tracksContainer);
         trackWidget->setFramerate(m_framerate);
         trackWidget->setDocumentEndFrame(m_documentEndFrame);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
-        m_tracksLayout->addWidget(trackWidget);
+        m_tracksLayout->insertWidget(m_trackWidgets.size(), trackWidget);
         m_trackWidgets.append(trackWidget);
     }
 
     // Show/hide based on whether we have tracks
     setVisible(m_model->trackCount() > 0);
 
-    // Cap height so audio tracks don't squeeze the animation layers
-    setMaximumHeight(50);
+    // Cap max height — tracks scroll vertically when they overflow
+    setMaximumHeight(150);
 }
