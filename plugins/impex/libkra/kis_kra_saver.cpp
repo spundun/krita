@@ -16,6 +16,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <QFile>
+#include <QFileInfo>
 #include <QUrl>
 #include <QBuffer>
 
@@ -375,6 +377,31 @@ bool KisKraSaver::saveAudio(KoStore *store)
     if (!success) {
         m_d->errorMessages << i18nc("Error message when saving a .kra file", "Could not save audio meta data.");
         return false;
+    }
+
+    // Embed audio files into the archive
+    for (int t = 0; t < model->trackCount(); ++t) {
+        KisAudioTrack *track = model->track(t);
+        for (int c = 0; c < track->clipCount(); ++c) {
+            KisAudioClip *clip = track->clip(c);
+            QFileInfo fi(clip->sourceFilePath());
+            if (!fi.exists()) continue;
+
+            QString archivePath = m_d->imageName + AUDIO_PATH + clip->id().toString(QUuid::WithoutBraces) + "." + fi.suffix();
+
+            if (!store->open(archivePath)) {
+                m_d->warningMessages << i18nc("Warning when saving", "Could not embed audio file: %1", fi.fileName());
+                continue;
+            }
+
+            QFile audioFile(fi.absoluteFilePath());
+            if (audioFile.open(QIODevice::ReadOnly)) {
+                QByteArray audioData = audioFile.readAll();
+                store->write(audioData);
+                audioFile.close();
+            }
+            store->close();
+        }
     }
 
     return true;
@@ -931,6 +958,10 @@ bool KisKraSaver::saveAudioXMLv2(QDomDocument& doc, QDomElement& element)
             QDomElement clipElement = doc.createElement("clip");
             clipElement.setAttribute("id", clip->id().toString());
             clipElement.setAttribute("source", clip->sourceFilePath());
+            QFileInfo fi(clip->sourceFilePath());
+            if (fi.exists()) {
+                clipElement.setAttribute("embedded", clip->id().toString(QUuid::WithoutBraces) + "." + fi.suffix());
+            }
             clipElement.setAttribute("timelineStart", clip->timelineStartFrame());
             clipElement.setAttribute("inPoint", clip->inPointSeconds());
             clipElement.setAttribute("duration", clip->durationSeconds());
