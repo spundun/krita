@@ -44,6 +44,8 @@ Q_SIGNALS:
                         KisAudioClip *clip,
                         int oldFrame,
                         int newFrame);
+    void sigMuteToggled(KisAudioTrack *track, bool muted);
+    void sigVolumeChanged(KisAudioTrack *track, qreal volume);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

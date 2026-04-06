@@ -454,6 +454,33 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         applicator->end();
     });
 
+    // Mute undo
+    connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigMuteToggled,
+            this, [this](KisAudioTrack *track, bool muted) {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisMuteAudioTrackCommand *cmd = new KisMuteAudioTrackCommand(track, muted);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
+        applicator->applyCommand(cmd);
+        applicator->end();
+    });
+
+    // Volume undo
+    connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigVolumeChanged,
+            this, [this](KisAudioTrack *track, qreal volume) {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisAudioTrackVolumeCommand *cmd = new KisAudioTrackVolumeCommand(track, volume);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text(),
+                                        0, cmd->id()));
+        applicator->applyCommand(cmd);
+        applicator->end();
+    });
+
     // Watch for KisPlaybackEngine changes and initialize current one..
     connect(KisPart::instance(), &KisPart::playbackEngineChanged, this, &KisAnimTimelineDocker::setPlaybackEngine);
     setPlaybackEngine(KisPart::instance()->playbackEngine());

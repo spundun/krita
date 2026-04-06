@@ -119,6 +119,10 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
         trackWidget->installEventFilter(this);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
+        connect(trackWidget, &KisAudioTrackWidget::sigMuteToggled,
+                this, &KisAudioTrackContainerWidget::sigMuteToggled);
+        connect(trackWidget, &KisAudioTrackWidget::sigVolumeChanged,
+                this, &KisAudioTrackContainerWidget::sigVolumeChanged);
         m_tracksLayout->insertWidget(m_trackWidgets.size(), trackWidget);
         m_trackWidgets.append(trackWidget);
     }
