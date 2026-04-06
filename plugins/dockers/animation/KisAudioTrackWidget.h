@@ -40,6 +40,8 @@ public:
 
 Q_SIGNALS:
     void sigTrackChanged();
+    void sigMuteToggled(KisAudioTrack *track, bool muted);
+    void sigVolumeChanged(KisAudioTrack *track, qreal volume);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
