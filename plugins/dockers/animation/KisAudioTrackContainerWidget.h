@@ -39,6 +39,11 @@ public:
 
 Q_SIGNALS:
     void sigTracksModified();
+    void sigClipDragged(KisAudioTrack *sourceTrack,
+                        KisAudioTrack *targetTrack,
+                        KisAudioClip *clip,
+                        int oldFrame,
+                        int newFrame);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
