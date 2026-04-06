@@ -45,6 +45,7 @@
 #include "KisAnimTimelineFramesView.h"
 #include "KisAudioTrackContainerWidget.h"
 #include "KisAudioRecorder.h"
+#include "KisAudioRecordingDialog.h"
 #include "KisImportExportManager.h"
 #include <QStandardPaths>
 #include "audio/KisAudioTrackModel.h"
@@ -326,7 +327,6 @@ struct KisAnimTimelineDocker::Private
     QSplitter *splitter;
     KisAnimTimelineDockerTitlebar *titlebar;
 
-    KisAudioRecorder *audioRecorder {nullptr};
 
     QPointer<KisCanvas2> canvas;
     KisPlaybackEngine *playbackEngine {nullptr};
@@ -390,53 +390,31 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         m_d->canvas->animationState()->setupAudioTracks();
     });
 
-    m_d->audioRecorder = new KisAudioRecorder(this);
-
     connect(m_d->titlebar->recordAudioAction, &QAction::triggered, this, [this]() {
-        if (!m_d->audioRecorder->isRecording()) {
-            if (m_d->audioRecorder->startRecording()) {
-                m_d->titlebar->recordAudioAction->setText(
-                    i18nc("@item:inmenu Stop ongoing audio recording.", "Stop Recording"));
-            }
-        } else {
-            m_d->audioRecorder->stopRecording();
-            m_d->titlebar->recordAudioAction->setText(
-                i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
-        }
-    });
-
-    connect(m_d->audioRecorder, &KisAudioRecorder::sigRecordingFinished, this, [this](const QString &filePath) {
-        m_d->titlebar->recordAudioAction->setText(
-            i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
-
         if (!m_d->canvas || !m_d->canvas->imageView()) return;
 
-        KisDocument *doc = static_cast<KisDocument*>(m_d->canvas->imageView()->document());
-        KisAudioTrackModel *model = doc->audioTrackModel();
+        KisAudioRecordingDialog dialog(this);
+        if (dialog.exec() == QDialog::Accepted && !dialog.acceptedFilePath().isEmpty()) {
+            QString filePath = dialog.acceptedFilePath();
+            KisDocument *doc = static_cast<KisDocument*>(m_d->canvas->imageView()->document());
+            KisAudioTrackModel *model = doc->audioTrackModel();
 
-        // Create a new track with the recorded clip
-        QString trackName = i18nc("Recorded audio track name", "Recording %1",
-                                  model->trackCount() + 1);
-        KisAudioTrack *track = new KisAudioTrack(trackName);
-        qreal duration = KisAudioClip::probeFileDuration(filePath);
-        KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, duration, track);
-        track->addClip(clip);
+            QString trackName = i18nc("Recorded audio track name", "Recording %1",
+                                      model->trackCount() + 1);
+            KisAudioTrack *track = new KisAudioTrack(trackName);
+            qreal duration = KisAudioClip::probeFileDuration(filePath);
+            KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, duration, track);
+            track->addClip(clip);
 
-        KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
-        QScopedPointer<KisProcessingApplicator> applicator(
-            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
-                                        KisImageSignalVector(), cmd->text()));
-        applicator->applyCommand(cmd);
-        applicator->end();
+            KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
+            QScopedPointer<KisProcessingApplicator> applicator(
+                new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                            KisImageSignalVector(), cmd->text()));
+            applicator->applyCommand(cmd);
+            applicator->end();
 
-        // Trigger audio setup so MLT picks up the new track
-        m_d->canvas->animationState()->setupAudioTracks();
-    });
-
-    connect(m_d->audioRecorder, &KisAudioRecorder::sigRecordingError, this, [this](const QString &error) {
-        m_d->titlebar->recordAudioAction->setText(
-            i18nc("@item:inmenu Record audio from microphone.", "Record Audio..."));
-        qWarning() << "Audio recording error:" << error;
+            m_d->canvas->animationState()->setupAudioTracks();
+        }
     });
 
     // Clip drag undo
