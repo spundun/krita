@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QString>
 #include <QUuid>
+#include <QVector>
 
 #include <kritaui_export.h>
 
@@ -66,8 +67,30 @@ public:
      */
     static qreal probeFileDuration(const QString &filePath);
 
+    /**
+     * @brief Generate waveform peak data for visualization.
+     * Decodes audio to raw PCM via ffmpeg and computes peaks.
+     */
+    void generateWaveform();
+
+    /**
+     * @brief Returns true if waveform data has been generated.
+     */
+    bool hasWaveform() const;
+
+    /**
+     * @brief Returns the waveform peak data (signed 16-bit samples).
+     */
+    const QVector<qint16> &waveformData() const;
+
+    /**
+     * @brief Sample rate of the waveform data.
+     */
+    int waveformSampleRate() const;
+
 Q_SIGNALS:
     void sigChanged();
+    void sigWaveformReady();
 
 private:
     QUuid m_id;
@@ -75,6 +98,9 @@ private:
     int m_timelineStartFrame {0};
     qreal m_inPointSeconds {0.0};
     qreal m_durationSeconds {0.0};
+
+    QVector<qint16> m_waveformData;
+    static const int WAVEFORM_SAMPLE_RATE = 8000;
 };
 
 #endif // KIS_AUDIO_CLIP_H

@@ -71,6 +71,8 @@ private:
     static const int HEADER_WIDTH = 200;
     static const int TRACK_HEIGHT = 32;
 
+    void paintWaveform(QPainter &painter, KisAudioClip *clip, const QRect &clipRect) const;
+
     // Container needs access for hit-testing and clip rect calculation
     friend class KisAudioTrackContainerWidget;
     QRect clipRect(const KisAudioClip *clip) const;
