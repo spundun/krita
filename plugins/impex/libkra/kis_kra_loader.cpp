@@ -11,6 +11,9 @@
 
 #include <QMessageBox>
 
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QBuffer>
 #include <QVersionNumber>
@@ -668,7 +671,7 @@ void KisKraLoader::loadAudio(KoStore *store, KisDocument *kisDoc)
         store->close();
 
         QDomElement root = xmlDocument.documentElement();
-        loadAudioXML(xmlDocument, root, kisDoc);
+        loadAudioXML(store, xmlDocument, root, kisDoc);
     }
 }
 
@@ -1516,14 +1519,14 @@ void KisKraLoader::loadStoryboardCommentList(const QDomElement& elem)
     }
 }
 
-void KisKraLoader::loadAudioXML(QDomDocument &xmlDoc, QDomElement &xmlElement, KisDocument *kisDoc)
+void KisKraLoader::loadAudioXML(KoStore *store, QDomDocument &xmlDoc, QDomElement &xmlElement, KisDocument *kisDoc)
 {
     Q_UNUSED(xmlDoc);
     QDomNode firstChild = xmlElement.firstChild();
 
     if (firstChild.nodeName() == "audio_tracks") {
         // v2.0 multi-track format
-        loadAudioXMLv2(firstChild.toElement(), kisDoc);
+        loadAudioXMLv2(store, firstChild.toElement(), kisDoc);
     } else if (firstChild.nodeName() == "audioClips") {
         // v1.1 legacy format
         QDomElement audioClipElement = firstChild.toElement();
@@ -1550,10 +1553,12 @@ void KisKraLoader::loadAudioXML(QDomDocument &xmlDoc, QDomElement &xmlElement, K
     }
 }
 
-void KisKraLoader::loadAudioXMLv2(const QDomElement &tracksElement, KisDocument *kisDoc)
+void KisKraLoader::loadAudioXMLv2(KoStore *store, const QDomElement &tracksElement, KisDocument *kisDoc)
 {
     KisAudioTrackModel *model = kisDoc->audioTrackModel();
     model->clear();
+
+    QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
 
     for (QDomNode trackNode = tracksElement.firstChild(); !trackNode.isNull(); trackNode = trackNode.nextSibling()) {
         QDomElement trackElem = trackNode.toElement();
@@ -1570,16 +1575,41 @@ void KisKraLoader::loadAudioXMLv2(const QDomElement &tracksElement, KisDocument 
             if (clipElem.tagName() != "clip") continue;
 
             QString source = clipElem.attribute("source");
-            if (source.isEmpty()) continue;
+            QString embedded = clipElem.attribute("embedded");
+            QString resolvedPath;
 
-            QFileInfo fileInfo(source);
-            if (!fileInfo.exists()) continue;
+            // Try embedded audio first
+            if (!embedded.isEmpty()) {
+                QString archivePath = m_d->imageName + AUDIO_PATH + embedded;
+                if (store->hasFile(archivePath) && store->open(archivePath)) {
+                    QByteArray audioData = store->read(store->size());
+                    store->close();
+
+                    QString extractedPath = QDir(tempDir).filePath("krita_" + embedded);
+                    QFile outFile(extractedPath);
+                    if (outFile.open(QIODevice::WriteOnly)) {
+                        outFile.write(audioData);
+                        outFile.close();
+                        resolvedPath = extractedPath;
+                    }
+                }
+            }
+
+            // Fall back to external source path
+            if (resolvedPath.isEmpty() && !source.isEmpty()) {
+                QFileInfo fileInfo(source);
+                if (fileInfo.exists()) {
+                    resolvedPath = source;
+                }
+            }
+
+            if (resolvedPath.isEmpty()) continue;
 
             int timelineStart = clipElem.attribute("timelineStart", "0").toInt();
             qreal inPoint = clipElem.attribute("inPoint", "0.0").toDouble();
             qreal duration = clipElem.attribute("duration", "0.0").toDouble();
 
-            KisAudioClip *clip = new KisAudioClip(source, timelineStart, inPoint, duration, track);
+            KisAudioClip *clip = new KisAudioClip(resolvedPath, timelineStart, inPoint, duration, track);
             track->addClip(clip);
         }
 
