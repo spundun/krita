@@ -124,6 +124,19 @@ bool KisAudioTrack::removeClip(const QUuid &id)
     return false;
 }
 
+KisAudioClip *KisAudioTrack::takeClip(const QUuid &id)
+{
+    for (int i = 0; i < m_clips.size(); ++i) {
+        if (m_clips[i]->id() == id) {
+            KisAudioClip *clip = m_clips.takeAt(i);
+            clip->setParent(nullptr);
+            Q_EMIT sigClipRemoved(id);
+            return clip;
+        }
+    }
+    return nullptr;
+}
+
 bool KisAudioTrack::moveClip(const QUuid &id, int newStartFrame)
 {
     KisAudioClip *c = clipById(id);

@@ -64,6 +64,12 @@ public:
     bool removeClip(const QUuid &id);
 
     /**
+     * @brief Remove a clip by UUID without deleting it. Caller takes ownership.
+     * @return The clip, or nullptr if not found.
+     */
+    KisAudioClip *takeClip(const QUuid &id);
+
+    /**
      * @brief Move a clip to a new timeline start frame.
      * @return true if the clip was found.
      */

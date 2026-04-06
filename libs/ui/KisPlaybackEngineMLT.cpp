@@ -451,10 +451,16 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
         return;
     }
 
-    // Collect all audible clip files with their volume levels
+    // Collect all audible clip files with their timing info
+    int framerate = 24;
+    if (activeCanvas() && activeCanvas()->image()) {
+        framerate = activeCanvas()->image()->animationInterface()->framerate();
+    }
+
     struct ClipInfo {
         QString filePath;
         qreal volume;
+        int startFrame;
     };
     QVector<ClipInfo> audibleClips;
 
@@ -466,7 +472,7 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
             KisAudioClip *clip = track->clip(c);
             QFileInfo fi(clip->sourceFilePath());
             if (fi.exists()) {
-                audibleClips.append({fi.absoluteFilePath(), track->volume()});
+                audibleClips.append({fi.absoluteFilePath(), track->volume(), clip->timelineStartFrame()});
             }
         }
     }
@@ -476,18 +482,11 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
         return;
     }
 
-    // Single audible clip: use the proven legacy path directly
-    if (audibleClips.size() == 1) {
-        QFileInfo file(audibleClips.first().filePath);
-        setupProducer(boost::optional<QFileInfo>(file));
-        return;
-    }
-
-    // Multiple audible clips: mix them into a single temp file using FFmpeg
-    // and feed the result to the existing single-producer path.
+    // Mix all audible clips into a single temp file using FFmpeg,
+    // applying per-clip delay (timelineStartFrame) and volume.
     QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
     if (ffmpegPath.isEmpty()) {
-        // No FFmpeg: fall back to first clip only
+        // No FFmpeg: fall back to first clip only (no delay/volume support)
         QFileInfo file(audibleClips.first().filePath);
         setupProducer(boost::optional<QFileInfo>(file));
         return;
@@ -496,14 +495,40 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
     QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     QString mixFile = QDir(tempDir).filePath("krita_audio_mix.wav");
 
-    // Build FFmpeg amix command:
-    //   ffmpeg -i file1 -i file2 ... -filter_complex "amix=inputs=N" -y output.wav
+    // Build FFmpeg filter graph with per-clip delay and volume:
+    //   [0]adelay=500|500,volume=0.8[a0]; [1]adelay=0|0,volume=1.0[a1]; [a0][a1]amix=inputs=2
     QStringList args;
     for (const ClipInfo &ci : audibleClips) {
         args << "-i" << ci.filePath;
     }
-    args << "-filter_complex"
-         << QString("amix=inputs=%1:duration=longest:normalize=0").arg(audibleClips.size())
+
+    QString filterGraph;
+    QStringList mixInputs;
+    for (int i = 0; i < audibleClips.size(); ++i) {
+        const ClipInfo &ci = audibleClips[i];
+        int delayMs = qRound(ci.startFrame * 1000.0 / framerate);
+        QString label = QString("a%1").arg(i);
+
+        QString filters;
+        if (delayMs > 0) {
+            filters += QString("adelay=%1|%1").arg(delayMs);
+        }
+        if (!qFuzzyCompare(ci.volume, 1.0)) {
+            if (!filters.isEmpty()) filters += ",";
+            filters += QString("volume=%1").arg(ci.volume);
+        }
+
+        if (!filters.isEmpty()) {
+            filterGraph += QString("[%1]%2[%3]; ").arg(i).arg(filters).arg(label);
+            mixInputs << QString("[%1]").arg(label);
+        } else {
+            mixInputs << QString("[%1]").arg(i);
+        }
+    }
+    filterGraph += mixInputs.join("")
+        + QString("amix=inputs=%1:duration=longest:normalize=0").arg(audibleClips.size());
+
+    args << "-filter_complex" << filterGraph
          << "-ac" << "2"
          << "-y" << mixFile;
 

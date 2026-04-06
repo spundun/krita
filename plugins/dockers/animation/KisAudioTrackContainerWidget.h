@@ -11,6 +11,8 @@
 #include <QVector>
 
 class KisAudioTrackModel;
+class KisAudioTrack;
+class KisAudioClip;
 class KisAudioTrackWidget;
 class QVBoxLayout;
 class QScrollArea;
@@ -38,10 +40,19 @@ public:
 Q_SIGNALS:
     void sigTracksModified();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private Q_SLOTS:
     void rebuildTrackWidgets();
 
 private:
+    KisAudioTrackWidget *trackWidgetAt(const QPoint &containerPos) const;
+    void startDrag(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &pos);
+    void updateDrag(const QPoint &globalPos);
+    void finishDrag();
+    void cancelDrag();
+
     KisAudioTrackModel *m_model {nullptr};
     QScrollArea *m_scrollArea;
     QWidget *m_tracksContainer;
@@ -51,6 +62,15 @@ private:
     int m_documentEndFrame {100};
     int m_frameOffset {0};
     qreal m_pixelsPerFrame {10.0};
+
+    // Drag state
+    bool m_dragging {false};
+    KisAudioClip *m_dragClip {nullptr};
+    KisAudioTrack *m_dragSourceTrack {nullptr};
+    KisAudioTrackWidget *m_dragTargetWidget {nullptr};
+    int m_dragStartFrame {0};
+    int m_dragCurrentFrame {0};
+    QPoint m_dragStartPos;
 };
 
 #endif // KIS_AUDIO_TRACK_CONTAINER_WIDGET_H

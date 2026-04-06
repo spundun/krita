@@ -111,6 +111,21 @@ void KisAudioTrackWidget::setDocumentEndFrame(int endFrame)
     }
 }
 
+void KisAudioTrackWidget::setDragGhost(KisAudioClip *clip, int frame)
+{
+    m_ghostClip = clip;
+    m_ghostFrame = frame;
+    update();
+}
+
+void KisAudioTrackWidget::clearDragGhost()
+{
+    if (m_ghostClip) {
+        m_ghostClip = nullptr;
+        update();
+    }
+}
+
 void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
 {
     QWidget::paintEvent(event);
@@ -145,6 +160,22 @@ void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
         QString label = QFileInfo(m_track->clip(i)->sourceFilePath()).fileName();
         painter.drawText(r.adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter,
                          painter.fontMetrics().elidedText(label, Qt::ElideRight, r.width() - 8));
+    }
+
+    // Draw drag ghost if present
+    if (m_ghostClip) {
+        QRect r = clipRectAtFrame(m_ghostClip, m_ghostFrame);
+        if (r.isValid() && r.intersects(rect())) {
+            QColor ghostColor(100, 160, 220, 100);
+            painter.fillRect(r, ghostColor);
+            painter.setPen(QPen(QColor(100, 160, 220).darker(130), 1, Qt::DashLine));
+            painter.drawRect(r);
+
+            painter.setPen(palette().text().color());
+            QString label = QFileInfo(m_ghostClip->sourceFilePath()).fileName();
+            painter.drawText(r.adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                             painter.fontMetrics().elidedText(label, Qt::ElideRight, r.width() - 8));
+        }
     }
 
     // Bottom border
@@ -186,6 +217,39 @@ void KisAudioTrackWidget::updateControls()
     m_btnMute->setChecked(m_track->isMuted());
     m_volumeSlider->setValue(qRound(m_track->volume() * 100));
     update();
+}
+
+KisAudioClip *KisAudioTrackWidget::clipAtPosition(const QPoint &pos) const
+{
+    for (int i = m_track->clipCount() - 1; i >= 0; --i) {
+        KisAudioClip *clip = m_track->clip(i);
+        if (clipRect(clip).contains(pos)) {
+            return clip;
+        }
+    }
+    return nullptr;
+}
+
+int KisAudioTrackWidget::frameAtX(int x) const
+{
+    return qRound((x - HEADER_WIDTH) / m_pixelsPerFrame) + m_frameOffset;
+}
+
+QRect KisAudioTrackWidget::clipRectAtFrame(const KisAudioClip *clip, int startFrame) const
+{
+    int startPixel = HEADER_WIDTH + qRound((startFrame - m_frameOffset) * m_pixelsPerFrame);
+
+    int widthPixels;
+    if (clip->durationSeconds() > 0.0) {
+        int durationFrames = qRound(clip->durationSeconds() * m_framerate);
+        widthPixels = qMax(4, qRound(durationFrames * m_pixelsPerFrame));
+    } else {
+        int endFrame = qMax(m_documentEndFrame, startFrame + 10);
+        int durationFrames = endFrame - startFrame;
+        widthPixels = qMax(20, qRound(durationFrames * m_pixelsPerFrame));
+    }
+
+    return QRect(startPixel, 2, widthPixels, height() - 4);
 }
 
 QRect KisAudioTrackWidget::clipRect(const KisAudioClip *clip) const
