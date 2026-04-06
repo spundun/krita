@@ -439,6 +439,21 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         qWarning() << "Audio recording error:" << error;
     });
 
+    // Clip drag undo
+    connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigClipDragged,
+            this, [this](KisAudioTrack *sourceTrack, KisAudioTrack *targetTrack,
+                         KisAudioClip *clip, int oldFrame, int newFrame) {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisMoveAudioClipCommand *cmd = new KisMoveAudioClipCommand(
+            sourceTrack, targetTrack, clip->id(), oldFrame, newFrame);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
+        applicator->applyCommand(cmd);
+        applicator->end();
+    });
+
     // Watch for KisPlaybackEngine changes and initialize current one..
     connect(KisPart::instance(), &KisPart::playbackEngineChanged, this, &KisAnimTimelineDocker::setPlaybackEngine);
     setPlaybackEngine(KisPart::instance()->playbackEngine());

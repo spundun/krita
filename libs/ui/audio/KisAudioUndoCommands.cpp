@@ -7,6 +7,7 @@
 #include "KisAudioUndoCommands.h"
 #include "KisAudioTrackModel.h"
 #include "KisAudioTrack.h"
+#include "KisAudioClip.h"
 
 #include <klocalizedstring.h>
 #include "kis_command_ids.h"
@@ -141,4 +142,46 @@ bool KisAudioTrackVolumeCommand::mergeWith(const KUndo2Command *other)
 
     m_after = cmd->m_after;
     return true;
+}
+
+// --- KisMoveAudioClipCommand ---
+
+KisMoveAudioClipCommand::KisMoveAudioClipCommand(KisAudioTrack *sourceTrack,
+                                                 KisAudioTrack *targetTrack,
+                                                 const QUuid &clipId,
+                                                 int oldFrame,
+                                                 int newFrame,
+                                                 KUndo2Command *parent)
+    : KUndo2Command(kundo2_i18n("Move Audio Clip"), parent)
+    , m_sourceTrack(sourceTrack)
+    , m_targetTrack(targetTrack)
+    , m_clipId(clipId)
+    , m_oldFrame(oldFrame)
+    , m_newFrame(newFrame)
+{
+}
+
+void KisMoveAudioClipCommand::redo()
+{
+    KUndo2Command::redo();
+    moveClip(m_sourceTrack, m_targetTrack, m_newFrame);
+}
+
+void KisMoveAudioClipCommand::undo()
+{
+    KUndo2Command::undo();
+    moveClip(m_targetTrack, m_sourceTrack, m_oldFrame);
+}
+
+void KisMoveAudioClipCommand::moveClip(KisAudioTrack *from, KisAudioTrack *to, int frame)
+{
+    if (from == to) {
+        from->moveClip(m_clipId, frame);
+    } else {
+        KisAudioClip *clip = from->takeClip(m_clipId);
+        if (clip) {
+            clip->setTimelineStartFrame(frame);
+            to->addClip(clip);
+        }
+    }
 }

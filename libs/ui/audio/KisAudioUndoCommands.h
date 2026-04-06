@@ -8,10 +8,12 @@
 #define KIS_AUDIO_UNDO_COMMANDS_H
 
 #include "kundo2command.h"
+#include <QUuid>
 #include <kritaui_export.h>
 
 class KisAudioTrackModel;
 class KisAudioTrack;
+class KisAudioClip;
 
 /**
  * @brief Undo command for adding an audio track.
@@ -95,6 +97,32 @@ private:
     KisAudioTrack *m_track;
     qreal m_before;
     qreal m_after;
+};
+
+/**
+ * @brief Undo command for moving an audio clip (same-track or cross-track).
+ */
+class KRITAUI_EXPORT KisMoveAudioClipCommand : public KUndo2Command
+{
+public:
+    KisMoveAudioClipCommand(KisAudioTrack *sourceTrack,
+                            KisAudioTrack *targetTrack,
+                            const QUuid &clipId,
+                            int oldFrame,
+                            int newFrame,
+                            KUndo2Command *parent = nullptr);
+
+    void redo() override;
+    void undo() override;
+
+private:
+    void moveClip(KisAudioTrack *from, KisAudioTrack *to, int frame);
+
+    KisAudioTrack *m_sourceTrack;
+    KisAudioTrack *m_targetTrack;
+    QUuid m_clipId;
+    int m_oldFrame;
+    int m_newFrame;
 };
 
 #endif // KIS_AUDIO_UNDO_COMMANDS_H

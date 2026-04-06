@@ -235,33 +235,32 @@ void KisAudioTrackContainerWidget::finishDrag()
 
     int dragOffset = m_dragCurrentFrame - m_dragStartFrame;
     int newFrame = qMax(0, m_dragClip->timelineStartFrame() + dragOffset);
+    int oldFrame = m_dragClip->timelineStartFrame();
 
     KisAudioTrack *targetTrack = m_dragTargetWidget
         ? m_dragTargetWidget->track()
         : m_dragSourceTrack;
 
-    if (targetTrack == m_dragSourceTrack) {
-        // Same track — just move the clip
-        m_dragClip->setTimelineStartFrame(newFrame);
-    } else {
-        // Cross-track: take from source, set new frame, add to target
-        KisAudioClip *clip = m_dragSourceTrack->takeClip(m_dragClip->id());
-        if (clip) {
-            clip->setTimelineStartFrame(newFrame);
-            targetTrack->addClip(clip);
-        }
-    }
+    // Don't emit if nothing changed
+    bool changed = (newFrame != oldFrame) || (targetTrack != m_dragSourceTrack);
 
-    // Clear ghost
+    // Clear ghost and drag state before emitting signal
+    // (signal handler will apply the move via undo command)
+    KisAudioClip *clip = m_dragClip;
+    KisAudioTrack *sourceTrack = m_dragSourceTrack;
+
     if (m_dragTargetWidget) {
         m_dragTargetWidget->clearDragGhost();
     }
-
     m_dragClip = nullptr;
     m_dragSourceTrack = nullptr;
     m_dragTargetWidget = nullptr;
     m_dragging = false;
     setCursor(Qt::ArrowCursor);
+
+    if (changed) {
+        Q_EMIT sigClipDragged(sourceTrack, targetTrack, clip, oldFrame, newFrame);
+    }
 }
 
 void KisAudioTrackContainerWidget::cancelDrag()
