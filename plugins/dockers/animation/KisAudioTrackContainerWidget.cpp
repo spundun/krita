@@ -8,11 +8,14 @@
 #include "KisAudioTrackWidget.h"
 #include "audio/KisAudioTrackModel.h"
 #include "audio/KisAudioTrack.h"
+#include "audio/KisAudioClip.h"
 
 #include <QVBoxLayout>
 #include <QToolButton>
 #include <QLabel>
 #include <QScrollArea>
+#include <QMouseEvent>
+#include <QApplication>
 
 #include <KoIcon.h>
 #include <klocalizedstring.h>
@@ -113,6 +116,7 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
         trackWidget->setDocumentEndFrame(m_documentEndFrame);
         trackWidget->setFrameOffset(m_frameOffset);
         trackWidget->setFrameWidth(m_pixelsPerFrame);
+        trackWidget->installEventFilter(this);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
         m_tracksLayout->insertWidget(m_trackWidgets.size(), trackWidget);
@@ -124,4 +128,150 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
 
     // Cap max height — tracks scroll vertically when they overflow
     setMaximumHeight(150);
+}
+
+bool KisAudioTrackContainerWidget::eventFilter(QObject *watched, QEvent *event)
+{
+    KisAudioTrackWidget *trackWidget = qobject_cast<KisAudioTrackWidget *>(watched);
+    if (!trackWidget) return QWidget::eventFilter(watched, event);
+
+    if (event->type() == QEvent::MouseButtonPress) {
+        QMouseEvent *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::LeftButton && me->pos().x() >= KisAudioTrackWidget::HEADER_WIDTH) {
+            KisAudioClip *clip = trackWidget->clipAtPosition(me->pos());
+            if (clip) {
+                m_dragClip = clip;
+                m_dragSourceTrack = trackWidget->track();
+                m_dragStartPos = me->globalPos();
+                m_dragStartFrame = trackWidget->frameAtX(me->pos().x());
+                m_dragCurrentFrame = m_dragStartFrame;
+                m_dragging = false;
+                return true;
+            }
+        }
+    }
+    else if (event->type() == QEvent::MouseMove) {
+        QMouseEvent *me = static_cast<QMouseEvent *>(event);
+        if (m_dragClip && (me->buttons() & Qt::LeftButton)) {
+            if (!m_dragging) {
+                if ((me->globalPos() - m_dragStartPos).manhattanLength()
+                    >= QApplication::startDragDistance()) {
+                    m_dragging = true;
+                    setCursor(Qt::ClosedHandCursor);
+                }
+            }
+            if (m_dragging) {
+                updateDrag(me->globalPos());
+            }
+            return true;
+        }
+    }
+    else if (event->type() == QEvent::MouseButtonRelease) {
+        QMouseEvent *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::LeftButton && m_dragClip) {
+            if (m_dragging) {
+                finishDrag();
+            } else {
+                cancelDrag();
+            }
+            return true;
+        }
+    }
+
+    return QWidget::eventFilter(watched, event);
+}
+
+KisAudioTrackWidget *KisAudioTrackContainerWidget::trackWidgetAt(const QPoint &containerPos) const
+{
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        QPoint local = w->mapFrom(m_tracksContainer, containerPos);
+        if (w->rect().contains(local)) {
+            return w;
+        }
+    }
+    return nullptr;
+}
+
+void KisAudioTrackContainerWidget::startDrag(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &pos)
+{
+    Q_UNUSED(widget);
+    Q_UNUSED(clip);
+    Q_UNUSED(pos);
+}
+
+void KisAudioTrackContainerWidget::updateDrag(const QPoint &globalPos)
+{
+    // Find which track widget the mouse is over
+    QPoint containerPos = m_tracksContainer->mapFromGlobal(globalPos);
+    KisAudioTrackWidget *targetWidget = trackWidgetAt(containerPos);
+
+    // Calculate frame from X position (use any track widget for conversion — they share params)
+    if (!m_trackWidgets.isEmpty()) {
+        QPoint localPos = m_trackWidgets.first()->mapFromGlobal(globalPos);
+        m_dragCurrentFrame = m_trackWidgets.first()->frameAtX(localPos.x());
+    }
+
+    int dragOffset = m_dragCurrentFrame - m_dragStartFrame;
+    int ghostFrame = qMax(0, m_dragClip->timelineStartFrame() + dragOffset);
+
+    // Clear previous ghost
+    if (m_dragTargetWidget && m_dragTargetWidget != targetWidget) {
+        m_dragTargetWidget->clearDragGhost();
+    }
+
+    // Set new ghost
+    m_dragTargetWidget = targetWidget;
+    if (m_dragTargetWidget) {
+        m_dragTargetWidget->setDragGhost(m_dragClip, ghostFrame);
+    }
+}
+
+void KisAudioTrackContainerWidget::finishDrag()
+{
+    if (!m_dragClip || !m_dragSourceTrack) {
+        cancelDrag();
+        return;
+    }
+
+    int dragOffset = m_dragCurrentFrame - m_dragStartFrame;
+    int newFrame = qMax(0, m_dragClip->timelineStartFrame() + dragOffset);
+
+    KisAudioTrack *targetTrack = m_dragTargetWidget
+        ? m_dragTargetWidget->track()
+        : m_dragSourceTrack;
+
+    if (targetTrack == m_dragSourceTrack) {
+        // Same track — just move the clip
+        m_dragClip->setTimelineStartFrame(newFrame);
+    } else {
+        // Cross-track: take from source, set new frame, add to target
+        KisAudioClip *clip = m_dragSourceTrack->takeClip(m_dragClip->id());
+        if (clip) {
+            clip->setTimelineStartFrame(newFrame);
+            targetTrack->addClip(clip);
+        }
+    }
+
+    // Clear ghost
+    if (m_dragTargetWidget) {
+        m_dragTargetWidget->clearDragGhost();
+    }
+
+    m_dragClip = nullptr;
+    m_dragSourceTrack = nullptr;
+    m_dragTargetWidget = nullptr;
+    m_dragging = false;
+    setCursor(Qt::ArrowCursor);
+}
+
+void KisAudioTrackContainerWidget::cancelDrag()
+{
+    if (m_dragTargetWidget) {
+        m_dragTargetWidget->clearDragGhost();
+    }
+    m_dragClip = nullptr;
+    m_dragSourceTrack = nullptr;
+    m_dragTargetWidget = nullptr;
+    m_dragging = false;
+    setCursor(Qt::ArrowCursor);
 }

@@ -35,6 +35,9 @@ public:
     void setFramerate(int fps);
     void setDocumentEndFrame(int endFrame);
 
+    void setDragGhost(KisAudioClip *clip, int frame);
+    void clearDragGhost();
+
 Q_SIGNALS:
     void sigTrackChanged();
 
@@ -48,7 +51,6 @@ private Q_SLOTS:
 
 private:
     void updateControls();
-    QRect clipRect(const KisAudioClip *clip) const;
 
     KisAudioTrack *m_track;
     int m_frameOffset {0};
@@ -60,8 +62,19 @@ private:
     QToolButton *m_btnMute;
     KisSliderSpinBox *m_volumeSlider;
 
+    // Drag ghost state (set by container)
+    KisAudioClip *m_ghostClip {nullptr};
+    int m_ghostFrame {0};
+
     static const int HEADER_WIDTH = 200;
     static const int TRACK_HEIGHT = 32;
+
+    // Container needs access for hit-testing and clip rect calculation
+    friend class KisAudioTrackContainerWidget;
+    QRect clipRect(const KisAudioClip *clip) const;
+    QRect clipRectAtFrame(const KisAudioClip *clip, int startFrame) const;
+    KisAudioClip *clipAtPosition(const QPoint &pos) const;
+    int frameAtX(int x) const;
 };
 
 #endif // KIS_AUDIO_TRACK_WIDGET_H
