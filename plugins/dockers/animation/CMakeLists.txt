@@ -40,6 +40,7 @@ set(KRITA_ANIMATIONDOCKER_SOURCES
     KisAudioTrackWidget.cpp
     KisAudioTrackContainerWidget.cpp
     KisAudioRecorder.cpp
+    KisAudioRecordingDialog.cpp
 )
 
 ki18n_wrap_ui(KRITA_ANIMATIONDOCKER_SOURCES
