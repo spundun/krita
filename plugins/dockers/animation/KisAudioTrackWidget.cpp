@@ -8,8 +8,8 @@
 #include "audio/KisAudioTrack.h"
 #include "audio/KisAudioClip.h"
 
-#include <QFileInfo>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPaintEvent>
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -65,9 +65,21 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
     connect(m_volumeSlider, SIGNAL(valueChanged(int)), this, SLOT(slotVolumeChanged(int)));
 
     connect(track, &KisAudioTrack::sigTrackPropertyChanged, this, &KisAudioTrackWidget::updateControls);
-    connect(track, &KisAudioTrack::sigClipAdded, this, [this](){ update(); });
+    connect(track, &KisAudioTrack::sigClipAdded, this, [this](KisAudioClip *clip){
+        connect(clip, &KisAudioClip::sigWaveformReady, this, [this](){ update(); });
+        update();
+    });
     connect(track, &KisAudioTrack::sigClipRemoved, this, [this](){ update(); });
     connect(track, &KisAudioTrack::sigClipChanged, this, [this](){ update(); });
+
+    // Connect existing clips' waveform signals and trigger generation
+    for (int c = 0; c < track->clipCount(); ++c) {
+        KisAudioClip *clip = track->clip(c);
+        connect(clip, &KisAudioClip::sigWaveformReady, this, [this](){ update(); });
+        if (!clip->hasWaveform()) {
+            clip->generateWaveform();
+        }
+    }
 }
 
 KisAudioTrackWidget::~KisAudioTrackWidget()
@@ -148,18 +160,22 @@ void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
     const QColor clipBorder = clipColor.darker(130);
 
     for (int i = 0; i < m_track->clipCount(); ++i) {
-        QRect r = clipRect(m_track->clip(i));
+        KisAudioClip *clip = m_track->clip(i);
+        QRect r = clipRect(clip);
         if (!r.isValid() || !r.intersects(rect())) continue;
 
         painter.fillRect(r, clipColor);
+
+        // Draw waveform if available
+        if (clip->hasWaveform()) {
+            paintWaveform(painter, clip, r);
+        } else {
+            // Trigger async generation (will repaint when ready)
+            clip->generateWaveform();
+        }
+
         painter.setPen(clipBorder);
         painter.drawRect(r);
-
-        // Draw clip filename
-        painter.setPen(palette().text().color());
-        QString label = QFileInfo(m_track->clip(i)->sourceFilePath()).fileName();
-        painter.drawText(r.adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                         painter.fontMetrics().elidedText(label, Qt::ElideRight, r.width() - 8));
     }
 
     // Draw drag ghost if present
@@ -170,11 +186,6 @@ void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
             painter.fillRect(r, ghostColor);
             painter.setPen(QPen(QColor(100, 160, 220).darker(130), 1, Qt::DashLine));
             painter.drawRect(r);
-
-            painter.setPen(palette().text().color());
-            QString label = QFileInfo(m_ghostClip->sourceFilePath()).fileName();
-            painter.drawText(r.adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter,
-                             painter.fontMetrics().elidedText(label, Qt::ElideRight, r.width() - 8));
         }
     }
 
@@ -222,6 +233,72 @@ void KisAudioTrackWidget::updateControls()
     m_volumeSlider->blockSignals(false);
 
     update();
+}
+
+void KisAudioTrackWidget::paintWaveform(QPainter &painter, KisAudioClip *clip, const QRect &rect) const
+{
+    const QVector<qint16> &data = clip->waveformData();
+    if (data.isEmpty()) return;
+
+    int sampleRate = clip->waveformSampleRate();
+    qreal clipDuration = clip->durationSeconds();
+    if (clipDuration <= 0.0) {
+        clipDuration = static_cast<qreal>(data.size()) / sampleRate;
+    }
+
+    int totalSamples = data.size();
+    int rectWidth = rect.width();
+    int rectHeight = rect.height();
+    if (rectWidth <= 0 || rectHeight <= 0) return;
+
+    qreal centerY = rect.top() + rectHeight / 2.0;
+    qreal halfHeight = (rectHeight - 4) / 2.0; // 2px padding top/bottom
+
+    // Waveform color: lighter than clip background
+    QColor waveColor = m_track->isMuted()
+        ? palette().mid().color().lighter(130)
+        : QColor(140, 190, 240);
+
+    // Build a filled path: top half + mirrored bottom half
+    QPainterPath topPath;
+    QPainterPath bottomPath;
+    topPath.moveTo(rect.left(), centerY);
+    bottomPath.moveTo(rect.left(), centerY);
+
+    for (int px = 0; px < rectWidth; ++px) {
+        // Map pixel to sample range
+        qreal t0 = static_cast<qreal>(px) / rectWidth * clipDuration;
+        qreal t1 = static_cast<qreal>(px + 1) / rectWidth * clipDuration;
+
+        int s0 = qBound(0, static_cast<int>(t0 * sampleRate), totalSamples - 1);
+        int s1 = qBound(s0 + 1, static_cast<int>(t1 * sampleRate), totalSamples);
+
+        // Find peak amplitude in this range
+        qint16 peak = 0;
+        for (int s = s0; s < s1; ++s) {
+            qint16 val = qAbs(data[s]);
+            if (val > peak) peak = val;
+        }
+
+        qreal normalized = static_cast<qreal>(peak) / 32768.0;
+        qreal y = normalized * halfHeight;
+
+        topPath.lineTo(rect.left() + px, centerY - y);
+        bottomPath.lineTo(rect.left() + px, centerY + y);
+    }
+
+    topPath.lineTo(rect.right(), centerY);
+    bottomPath.lineTo(rect.right(), centerY);
+    topPath.closeSubpath();
+    bottomPath.closeSubpath();
+
+    painter.save();
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(waveColor);
+    painter.setOpacity(0.7);
+    painter.drawPath(topPath);
+    painter.drawPath(bottomPath);
+    painter.restore();
 }
 
 KisAudioClip *KisAudioTrackWidget::clipAtPosition(const QPoint &pos) const

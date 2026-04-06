@@ -105,6 +105,56 @@ KisAudioClip *KisAudioClip::clone(QObject *parent) const
     return copy;
 }
 
+void KisAudioClip::generateWaveform()
+{
+    if (!m_waveformData.isEmpty()) return;
+
+    QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
+    if (ffmpegPath.isEmpty() || m_sourceFilePath.isEmpty()) return;
+
+    // Decode audio to raw signed 16-bit mono PCM at low sample rate
+    QProcess ffmpeg;
+    ffmpeg.start(ffmpegPath, {
+        "-i", m_sourceFilePath,
+        "-f", "s16le",
+        "-ac", "1",
+        "-ar", QString::number(WAVEFORM_SAMPLE_RATE),
+        "-v", "quiet",
+        "pipe:1"
+    });
+
+    if (!ffmpeg.waitForFinished(10000)) {
+        ffmpeg.kill();
+        return;
+    }
+
+    QByteArray rawData = ffmpeg.readAllStandardOutput();
+    if (rawData.isEmpty()) return;
+
+    int sampleCount = rawData.size() / sizeof(qint16);
+    const qint16 *samples = reinterpret_cast<const qint16 *>(rawData.constData());
+
+    m_waveformData.resize(sampleCount);
+    memcpy(m_waveformData.data(), samples, sampleCount * sizeof(qint16));
+
+    Q_EMIT sigWaveformReady();
+}
+
+bool KisAudioClip::hasWaveform() const
+{
+    return !m_waveformData.isEmpty();
+}
+
+const QVector<qint16> &KisAudioClip::waveformData() const
+{
+    return m_waveformData;
+}
+
+int KisAudioClip::waveformSampleRate() const
+{
+    return WAVEFORM_SAMPLE_RATE;
+}
+
 qreal KisAudioClip::probeFileDuration(const QString &filePath)
 {
     QString ffprobePath = QStandardPaths::findExecutable("ffprobe");
