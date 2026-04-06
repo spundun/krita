@@ -158,47 +158,79 @@ KisImportExportErrorCode KisAnimationVideoSaver::encode(const QString &savedFile
             ffmpegWrapper->reset();
         }
         
-        // Collect audible audio files from the track model
-        QVector<QFileInfo> audibleAudioFiles;
+        // Collect audible audio clips with timing info from the track model
+        struct ExportClipInfo {
+            QString filePath;
+            qreal volume;
+            int startFrame;
+        };
+        QVector<ExportClipInfo> audibleClips;
         KisAudioTrackModel *audioModel = m_doc->audioTrackModel();
         for (int t = 0; t < audioModel->trackCount(); ++t) {
             if (!audioModel->isTrackAudible(t)) continue;
             KisAudioTrack *track = audioModel->track(t);
             for (int c = 0; c < track->clipCount(); ++c) {
-                QFileInfo fi(track->clip(c)->sourceFilePath());
+                KisAudioClip *clip = track->clip(c);
+                QFileInfo fi(clip->sourceFilePath());
                 if (fi.exists()) {
-                    audibleAudioFiles.append(fi);
+                    audibleClips.append({fi.absoluteFilePath(), track->volume(), clip->timelineStartFrame()});
                 }
             }
         }
 
-        if (options.includeAudio && !audibleAudioFiles.isEmpty()) {
-            // If multiple audio files, pre-mix into a single temp WAV
-            QFileInfo audioFileInfo = audibleAudioFiles.first();
-            if (audibleAudioFiles.size() > 1) {
-                QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
-                if (!ffmpegPath.isEmpty()) {
-                    QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-                    QString mixFile = QDir(tempDir).filePath("krita_export_audio_mix.wav");
+        if (options.includeAudio && !audibleClips.isEmpty()) {
+            // Mix all clips into a single temp WAV using FFmpeg,
+            // applying per-clip delay (timelineStartFrame) and volume.
+            QFileInfo audioFileInfo(audibleClips.first().filePath);
+            QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
+            if (!ffmpegPath.isEmpty()) {
+                QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+                QString mixFile = QDir(tempDir).filePath("krita_export_audio_mix.wav");
+                int fps = animation->framerate();
 
-                    QStringList mixArgs;
-                    for (const QFileInfo &fi : audibleAudioFiles) {
-                        mixArgs << "-i" << fi.absoluteFilePath();
+                QStringList mixArgs;
+                for (const ExportClipInfo &ci : audibleClips) {
+                    mixArgs << "-i" << ci.filePath;
+                }
+
+                QString filterGraph;
+                QStringList mixInputs;
+                for (int i = 0; i < audibleClips.size(); ++i) {
+                    const ExportClipInfo &ci = audibleClips[i];
+                    int delayMs = qRound(ci.startFrame * 1000.0 / fps);
+                    QString label = QString("a%1").arg(i);
+
+                    QString filters;
+                    if (delayMs > 0) {
+                        filters += QString("adelay=%1|%1").arg(delayMs);
                     }
-                    mixArgs << "-filter_complex"
-                            << QString("amix=inputs=%1:duration=longest:normalize=0").arg(audibleAudioFiles.size())
-                            << "-ac" << "2" << "-y" << mixFile;
+                    if (!qFuzzyCompare(ci.volume, 1.0)) {
+                        if (!filters.isEmpty()) filters += ",";
+                        filters += QString("volume=%1").arg(ci.volume);
+                    }
 
-                    QProcess ffmpegMix;
-                    ffmpegMix.start(ffmpegPath, mixArgs);
-                    if (ffmpegMix.waitForFinished(30000)) {
-                        QFileInfo mixInfo(mixFile);
-                        if (mixInfo.exists() && mixInfo.size() > 44) {
-                            audioFileInfo = mixInfo;
-                        }
+                    if (!filters.isEmpty()) {
+                        filterGraph += QString("[%1]%2[%3]; ").arg(i).arg(filters).arg(label);
+                        mixInputs << QString("[%1]").arg(label);
                     } else {
-                        ffmpegMix.kill();
+                        mixInputs << QString("[%1]").arg(i);
                     }
+                }
+                filterGraph += mixInputs.join("")
+                    + QString("amix=inputs=%1:duration=longest:normalize=0").arg(audibleClips.size());
+
+                mixArgs << "-filter_complex" << filterGraph
+                        << "-ac" << "2" << "-y" << mixFile;
+
+                QProcess ffmpegMix;
+                ffmpegMix.start(ffmpegPath, mixArgs);
+                if (ffmpegMix.waitForFinished(30000)) {
+                    QFileInfo mixInfo(mixFile);
+                    if (mixInfo.exists() && mixInfo.size() > 44) {
+                        audioFileInfo = mixInfo;
+                    }
+                } else {
+                    ffmpegMix.kill();
                 }
             }
 
