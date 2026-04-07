@@ -44,6 +44,7 @@ Q_SIGNALS:
                         KisAudioClip *clip,
                         int oldFrame,
                         int newFrame);
+    void sigRemoveTrackRequested(KisAudioTrack *track);
     void sigMuteToggled(KisAudioTrack *track, bool muted);
     void sigVolumeChanged(KisAudioTrack *track, qreal volume);
     void sigClipTrimmed(KisAudioClip *clip,

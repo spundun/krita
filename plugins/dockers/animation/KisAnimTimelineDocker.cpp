@@ -419,6 +419,29 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         }
     });
 
+    // Remove track undo
+    connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigRemoveTrackRequested,
+            this, [this](KisAudioTrack *track) {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisDocument *doc = static_cast<KisDocument*>(m_d->canvas->imageView()->document());
+        KisAudioTrackModel *model = doc->audioTrackModel();
+
+        // Find the track index
+        int index = -1;
+        for (int i = 0; i < model->trackCount(); ++i) {
+            if (model->track(i) == track) { index = i; break; }
+        }
+        if (index < 0) return;
+
+        KisRemoveAudioTrackCommand *cmd = new KisRemoveAudioTrackCommand(model, index);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
+        applicator->applyCommand(cmd);
+        applicator->end();
+    });
+
     // Clip drag undo
     connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigClipDragged,
             this, [this](KisAudioTrack *sourceTrack, KisAudioTrack *targetTrack,
