@@ -209,7 +209,7 @@ void KisAudioTrackWidget::contextMenuEvent(QContextMenuEvent *event)
 
     QAction *result = menu.exec(event->globalPos());
     if (result == removeTrack) {
-        Q_EMIT sigTrackChanged();
+        Q_EMIT sigRemoveTrackRequested(m_track);
     }
 }
 

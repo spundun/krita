@@ -40,6 +40,7 @@ public:
 
 Q_SIGNALS:
     void sigTrackChanged();
+    void sigRemoveTrackRequested(KisAudioTrack *track);
     void sigMuteToggled(KisAudioTrack *track, bool muted);
     void sigVolumeChanged(KisAudioTrack *track, qreal volume);
 
