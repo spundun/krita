@@ -78,6 +78,9 @@ private:
     enum DragMode { DragNone, DragMove, DragTrimLeft, DragTrimRight };
     enum HandleZone { NoHandle, LeftHandle, RightHandle, ClipBody };
     HandleZone handleZoneAt(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &localPos) const;
+    void clipNeighborBounds(KisAudioTrack *track, KisAudioClip *clip, int &leftLimit, int &rightLimit) const;
+    int clipDurationFrames(KisAudioClip *clip) const;
+    int clampFrameToTrack(KisAudioTrack *track, KisAudioClip *clip, int proposedFrame) const;
     void updateTrim(const QPoint &globalPos);
     void finishTrim();
 
