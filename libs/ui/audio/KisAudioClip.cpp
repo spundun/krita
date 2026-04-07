@@ -90,6 +90,16 @@ void KisAudioClip::setDurationSeconds(qreal seconds)
     }
 }
 
+qreal KisAudioClip::sourceDurationSeconds() const
+{
+    return m_sourceDurationSeconds;
+}
+
+void KisAudioClip::setSourceDurationSeconds(qreal seconds)
+{
+    m_sourceDurationSeconds = seconds;
+}
+
 bool KisAudioClip::isFullSource() const
 {
     return qFuzzyIsNull(m_inPointSeconds) && qFuzzyIsNull(m_durationSeconds);
@@ -103,6 +113,18 @@ KisAudioClip *KisAudioClip::clone(QObject *parent) const
                                           m_durationSeconds,
                                           parent);
     return copy;
+}
+
+void KisAudioClip::setSilent(int timelineStartFrame, qreal inPointSeconds, qreal durationSeconds)
+{
+    m_timelineStartFrame = timelineStartFrame;
+    m_inPointSeconds = inPointSeconds;
+    m_durationSeconds = durationSeconds;
+}
+
+void KisAudioClip::emitChanged()
+{
+    Q_EMIT sigChanged();
 }
 
 void KisAudioClip::generateWaveform()
@@ -136,6 +158,11 @@ void KisAudioClip::generateWaveform()
 
     m_waveformData.resize(sampleCount);
     memcpy(m_waveformData.data(), samples, sampleCount * sizeof(qint16));
+
+    // Derive source duration from decoded samples if not already set
+    if (m_sourceDurationSeconds <= 0.0) {
+        m_sourceDurationSeconds = static_cast<qreal>(sampleCount) / WAVEFORM_SAMPLE_RATE;
+    }
 
     Q_EMIT sigWaveformReady();
 }

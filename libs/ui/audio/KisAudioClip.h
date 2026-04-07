@@ -51,6 +51,13 @@ public:
     void setDurationSeconds(qreal seconds);
 
     /**
+     * @brief Total duration of the source audio file in seconds.
+     * Set at import/probe time. Used to enforce trim limits.
+     */
+    qreal sourceDurationSeconds() const;
+    void setSourceDurationSeconds(qreal seconds);
+
+    /**
      * @brief Returns true if this clip uses the entire source file
      * (inPoint == 0 and duration == 0).
      */
@@ -88,6 +95,14 @@ public:
      */
     int waveformSampleRate() const;
 
+    /**
+     * @brief Set properties without emitting sigChanged.
+     * Used during interactive drag to avoid triggering MLT rebuild on every mouse move.
+     * Call emitChanged() when done.
+     */
+    void setSilent(int timelineStartFrame, qreal inPointSeconds, qreal durationSeconds);
+    void emitChanged();
+
 Q_SIGNALS:
     void sigChanged();
     void sigWaveformReady();
@@ -98,6 +113,7 @@ private:
     int m_timelineStartFrame {0};
     qreal m_inPointSeconds {0.0};
     qreal m_durationSeconds {0.0};
+    qreal m_sourceDurationSeconds {0.0};
 
     QVector<qint16> m_waveformData;
     static const int WAVEFORM_SAMPLE_RATE = 8000;

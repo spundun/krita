@@ -378,6 +378,7 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
         KisAudioTrack *track = new KisAudioTrack(trackName);
         qreal duration = KisAudioClip::probeFileDuration(info.absoluteFilePath());
         KisAudioClip *clip = new KisAudioClip(info.absoluteFilePath(), 0, 0.0, duration, track);
+        clip->setSourceDurationSeconds(duration);
         track->addClip(clip);
 
         KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
@@ -404,6 +405,7 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
             KisAudioTrack *track = new KisAudioTrack(trackName);
             qreal duration = KisAudioClip::probeFileDuration(filePath);
             KisAudioClip *clip = new KisAudioClip(filePath, 0, 0.0, duration, track);
+            clip->setSourceDurationSeconds(duration);
             track->addClip(clip);
 
             KisAddAudioTrackCommand *cmd = new KisAddAudioTrackCommand(model, track);
@@ -455,6 +457,21 @@ KisAnimTimelineDocker::KisAnimTimelineDocker()
             new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
                                         KisImageSignalVector(), cmd->text(),
                                         0, cmd->id()));
+        applicator->applyCommand(cmd);
+        applicator->end();
+    });
+
+    // Clip trim undo
+    connect(m_d->audioTrackContainer, &KisAudioTrackContainerWidget::sigClipTrimmed,
+            this, [this](KisAudioClip *clip, int oldStartFrame, int newStartFrame,
+                         qreal oldInPoint, qreal newInPoint, qreal oldDuration, qreal newDuration) {
+        if (!m_d->canvas || !m_d->canvas->imageView()) return;
+
+        KisTrimAudioClipCommand *cmd = new KisTrimAudioClipCommand(
+            clip, oldStartFrame, newStartFrame, oldInPoint, newInPoint, oldDuration, newDuration);
+        QScopedPointer<KisProcessingApplicator> applicator(
+            new KisProcessingApplicator(m_d->canvas->image(), 0, KisProcessingApplicator::NONE,
+                                        KisImageSignalVector(), cmd->text()));
         applicator->applyCommand(cmd);
         applicator->end();
     });

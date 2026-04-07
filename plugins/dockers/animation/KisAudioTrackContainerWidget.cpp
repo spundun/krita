@@ -144,28 +144,70 @@ bool KisAudioTrackContainerWidget::eventFilter(QObject *watched, QEvent *event)
         if (me->button() == Qt::LeftButton && me->pos().x() >= KisAudioTrackWidget::HEADER_WIDTH) {
             KisAudioClip *clip = trackWidget->clipAtPosition(me->pos());
             if (clip) {
+                HandleZone zone = handleZoneAt(trackWidget, clip, me->pos());
                 m_dragClip = clip;
                 m_dragSourceTrack = trackWidget->track();
                 m_dragStartPos = me->globalPos();
                 m_dragStartFrame = trackWidget->frameAtX(me->pos().x());
                 m_dragCurrentFrame = m_dragStartFrame;
                 m_dragging = false;
+
+                if (zone == LeftHandle) {
+                    m_dragMode = DragTrimLeft;
+                    m_trimOrigStartFrame = clip->timelineStartFrame();
+                    m_trimOrigInPoint = clip->inPointSeconds();
+                    m_trimOrigDuration = clip->durationSeconds();
+                } else if (zone == RightHandle) {
+                    m_dragMode = DragTrimRight;
+                    m_trimOrigStartFrame = clip->timelineStartFrame();
+                    m_trimOrigInPoint = clip->inPointSeconds();
+                    m_trimOrigDuration = clip->durationSeconds();
+                } else {
+                    m_dragMode = DragMove;
+                }
                 return true;
             }
         }
     }
     else if (event->type() == QEvent::MouseMove) {
         QMouseEvent *me = static_cast<QMouseEvent *>(event);
+
+        // Update cursor based on handle zone (when not dragging)
+        if (!m_dragClip) {
+            if (me->pos().x() >= KisAudioTrackWidget::HEADER_WIDTH) {
+                KisAudioClip *clip = trackWidget->clipAtPosition(me->pos());
+                if (clip) {
+                    HandleZone zone = handleZoneAt(trackWidget, clip, me->pos());
+                    if (zone == LeftHandle || zone == RightHandle) {
+                        trackWidget->setCursor(Qt::SizeHorCursor);
+                    } else {
+                        trackWidget->unsetCursor();
+                    }
+                } else {
+                    trackWidget->unsetCursor();
+                }
+            } else {
+                trackWidget->unsetCursor();
+            }
+        }
+
         if (m_dragClip && (me->buttons() & Qt::LeftButton)) {
             if (!m_dragging) {
                 if ((me->globalPos() - m_dragStartPos).manhattanLength()
                     >= QApplication::startDragDistance()) {
                     m_dragging = true;
-                    setCursor(Qt::ClosedHandCursor);
+                    if (m_dragMode == DragMove) {
+                        trackWidget->setCursor(Qt::ClosedHandCursor);
+                    }
+                    // Trim modes: cursor already set by hover
                 }
             }
             if (m_dragging) {
-                updateDrag(me->globalPos());
+                if (m_dragMode == DragMove) {
+                    updateDrag(me->globalPos());
+                } else {
+                    updateTrim(me->globalPos());
+                }
             }
             return true;
         }
@@ -174,7 +216,11 @@ bool KisAudioTrackContainerWidget::eventFilter(QObject *watched, QEvent *event)
         QMouseEvent *me = static_cast<QMouseEvent *>(event);
         if (me->button() == Qt::LeftButton && m_dragClip) {
             if (m_dragging) {
-                finishDrag();
+                if (m_dragMode == DragMove) {
+                    finishDrag();
+                } else {
+                    finishTrim();
+                }
             } else {
                 cancelDrag();
             }
@@ -260,7 +306,8 @@ void KisAudioTrackContainerWidget::finishDrag()
     m_dragSourceTrack = nullptr;
     m_dragTargetWidget = nullptr;
     m_dragging = false;
-    setCursor(Qt::ArrowCursor);
+    m_dragMode = DragNone;
+    for (KisAudioTrackWidget *w : m_trackWidgets) w->unsetCursor();
 
     if (changed) {
         Q_EMIT sigClipDragged(sourceTrack, targetTrack, clip, oldFrame, newFrame);
@@ -276,5 +323,126 @@ void KisAudioTrackContainerWidget::cancelDrag()
     m_dragSourceTrack = nullptr;
     m_dragTargetWidget = nullptr;
     m_dragging = false;
-    setCursor(Qt::ArrowCursor);
+    m_dragMode = DragNone;
+    for (KisAudioTrackWidget *w : m_trackWidgets) w->unsetCursor();
+}
+
+KisAudioTrackContainerWidget::HandleZone
+KisAudioTrackContainerWidget::handleZoneAt(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &localPos) const
+{
+    QRect r = widget->clipRect(clip);
+    if (!r.contains(localPos)) return NoHandle;
+
+    if (localPos.x() <= r.left() + HANDLE_WIDTH) return LeftHandle;
+    if (localPos.x() >= r.right() - HANDLE_WIDTH) return RightHandle;
+    return ClipBody;
+}
+
+void KisAudioTrackContainerWidget::updateTrim(const QPoint &globalPos)
+{
+    if (!m_dragClip || !m_trackWidgets.isEmpty()) {
+        QPoint localPos = m_trackWidgets.first()->mapFromGlobal(globalPos);
+        m_dragCurrentFrame = m_trackWidgets.first()->frameAtX(localPos.x());
+    }
+
+    int frameDelta = m_dragCurrentFrame - m_dragStartFrame;
+    qreal secondsDelta = static_cast<qreal>(frameDelta) / m_framerate;
+    qreal srcDuration = m_dragClip->sourceDurationSeconds();
+
+    if (m_dragMode == DragTrimLeft) {
+        // Left trim: adjust inPoint and timelineStartFrame together
+        qreal newInPoint = m_trimOrigInPoint + secondsDelta;
+
+        // Snap to 0 (start of source)
+        if (newInPoint < 0.5 / m_framerate) newInPoint = 0.0;
+
+        // Can't trim past the right edge
+        qreal maxInPoint = srcDuration > 0.0
+            ? srcDuration - 0.5 / m_framerate
+            : m_trimOrigInPoint + m_trimOrigDuration - 0.5 / m_framerate;
+        newInPoint = qBound(0.0, newInPoint, maxInPoint);
+
+        qreal inPointDelta = newInPoint - m_trimOrigInPoint;
+        int frameShift = qRound(inPointDelta * m_framerate);
+        int newStartFrame = qMax(0, m_trimOrigStartFrame + frameShift);
+
+        // Adjust duration to keep right edge fixed
+        qreal newDuration;
+        if (m_trimOrigDuration > 0.0) {
+            newDuration = m_trimOrigDuration - inPointDelta;
+        } else {
+            // Was full source — now it has an explicit duration
+            newDuration = srcDuration > 0.0 ? srcDuration - newInPoint : 0.0;
+        }
+        if (newDuration < 0.5 / m_framerate) return;
+
+        m_dragClip->setSilent(newStartFrame, newInPoint, newDuration);
+        // Repaint the source track widget only (no MLT rebuild)
+        for (KisAudioTrackWidget *w : m_trackWidgets) {
+            if (w->track() == m_dragSourceTrack) { w->update(); break; }
+        }
+    }
+    else if (m_dragMode == DragTrimRight) {
+        // Right trim: adjust duration only
+        qreal currentInPoint = m_dragClip->inPointSeconds();
+        qreal origEndSeconds = m_trimOrigInPoint +
+            (m_trimOrigDuration > 0.0 ? m_trimOrigDuration : (srcDuration > 0.0 ? srcDuration - m_trimOrigInPoint : 10.0));
+        qreal newEndSeconds = origEndSeconds + secondsDelta;
+
+        // Snap to source end
+        if (srcDuration > 0.0 && qAbs(newEndSeconds - srcDuration) < 0.5 / m_framerate) {
+            newEndSeconds = srcDuration;
+        }
+
+        qreal newDuration = newEndSeconds - currentInPoint;
+        if (newDuration < 0.5 / m_framerate) return;
+
+        // Can't extend past source duration
+        if (srcDuration > 0.0 && currentInPoint + newDuration > srcDuration) {
+            newDuration = srcDuration - currentInPoint;
+        }
+
+        m_dragClip->setSilent(m_dragClip->timelineStartFrame(),
+                              m_dragClip->inPointSeconds(), newDuration);
+        for (KisAudioTrackWidget *w : m_trackWidgets) {
+            if (w->track() == m_dragSourceTrack) { w->update(); break; }
+        }
+    }
+}
+
+void KisAudioTrackContainerWidget::finishTrim()
+{
+    if (!m_dragClip) {
+        cancelDrag();
+        return;
+    }
+
+    int newStartFrame = m_dragClip->timelineStartFrame();
+    qreal newInPoint = m_dragClip->inPointSeconds();
+    qreal newDuration = m_dragClip->durationSeconds();
+
+    bool changed = (newStartFrame != m_trimOrigStartFrame) ||
+                   !qFuzzyCompare(newInPoint, m_trimOrigInPoint) ||
+                   !qFuzzyCompare(newDuration, m_trimOrigDuration);
+
+    KisAudioClip *clip = m_dragClip;
+    int oldStartFrame = m_trimOrigStartFrame;
+    qreal oldInPoint = m_trimOrigInPoint;
+    qreal oldDuration = m_trimOrigDuration;
+
+    // Revert to original so the undo command's redo() applies the change
+    clip->setTimelineStartFrame(oldStartFrame);
+    clip->setInPointSeconds(oldInPoint);
+    clip->setDurationSeconds(oldDuration);
+
+    m_dragClip = nullptr;
+    m_dragSourceTrack = nullptr;
+    m_dragging = false;
+    m_dragMode = DragNone;
+    for (KisAudioTrackWidget *w : m_trackWidgets) w->unsetCursor();
+
+    if (changed) {
+        Q_EMIT sigClipTrimmed(clip, oldStartFrame, newStartFrame,
+                              oldInPoint, newInPoint, oldDuration, newDuration);
+    }
 }
