@@ -28,6 +28,7 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
 {
     setFixedHeight(TRACK_HEIGHT);
     setMinimumWidth(HEADER_WIDTH + 100);
+    setMouseTracking(true);
 
     // Header controls overlay (positioned absolutely in the left area)
     QWidget *header = new QWidget(this);
@@ -241,15 +242,17 @@ void KisAudioTrackWidget::paintWaveform(QPainter &painter, KisAudioClip *clip, c
     if (data.isEmpty()) return;
 
     int sampleRate = clip->waveformSampleRate();
+    qreal sourceDuration = static_cast<qreal>(data.size()) / sampleRate;
+    qreal inPoint = clip->inPointSeconds();
     qreal clipDuration = clip->durationSeconds();
     if (clipDuration <= 0.0) {
-        clipDuration = static_cast<qreal>(data.size()) / sampleRate;
+        clipDuration = sourceDuration - inPoint;
     }
 
     int totalSamples = data.size();
     int rectWidth = rect.width();
     int rectHeight = rect.height();
-    if (rectWidth <= 0 || rectHeight <= 0) return;
+    if (rectWidth <= 0 || rectHeight <= 0 || clipDuration <= 0.0) return;
 
     qreal centerY = rect.top() + rectHeight / 2.0;
     qreal halfHeight = (rectHeight - 4) / 2.0; // 2px padding top/bottom
@@ -266,9 +269,9 @@ void KisAudioTrackWidget::paintWaveform(QPainter &painter, KisAudioClip *clip, c
     bottomPath.moveTo(rect.left(), centerY);
 
     for (int px = 0; px < rectWidth; ++px) {
-        // Map pixel to sample range
-        qreal t0 = static_cast<qreal>(px) / rectWidth * clipDuration;
-        qreal t1 = static_cast<qreal>(px + 1) / rectWidth * clipDuration;
+        // Map pixel to time in source audio (offset by inPoint)
+        qreal t0 = inPoint + static_cast<qreal>(px) / rectWidth * clipDuration;
+        qreal t1 = inPoint + static_cast<qreal>(px + 1) / rectWidth * clipDuration;
 
         int s0 = qBound(0, static_cast<int>(t0 * sampleRate), totalSamples - 1);
         int s1 = qBound(s0 + 1, static_cast<int>(t1 * sampleRate), totalSamples);

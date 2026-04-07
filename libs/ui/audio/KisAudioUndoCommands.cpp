@@ -144,6 +144,37 @@ bool KisAudioTrackVolumeCommand::mergeWith(const KUndo2Command *other)
     return true;
 }
 
+// --- KisTrimAudioClipCommand ---
+
+KisTrimAudioClipCommand::KisTrimAudioClipCommand(KisAudioClip *clip,
+                                                 int oldStartFrame, int newStartFrame,
+                                                 qreal oldInPoint, qreal newInPoint,
+                                                 qreal oldDuration, qreal newDuration,
+                                                 KUndo2Command *parent)
+    : KUndo2Command(kundo2_i18n("Trim Audio Clip"), parent)
+    , m_clip(clip)
+    , m_oldStartFrame(oldStartFrame), m_newStartFrame(newStartFrame)
+    , m_oldInPoint(oldInPoint), m_newInPoint(newInPoint)
+    , m_oldDuration(oldDuration), m_newDuration(newDuration)
+{
+}
+
+void KisTrimAudioClipCommand::redo()
+{
+    KUndo2Command::redo();
+    m_clip->setTimelineStartFrame(m_newStartFrame);
+    m_clip->setInPointSeconds(m_newInPoint);
+    m_clip->setDurationSeconds(m_newDuration);
+}
+
+void KisTrimAudioClipCommand::undo()
+{
+    KUndo2Command::undo();
+    m_clip->setTimelineStartFrame(m_oldStartFrame);
+    m_clip->setInPointSeconds(m_oldInPoint);
+    m_clip->setDurationSeconds(m_oldDuration);
+}
+
 // --- KisMoveAudioClipCommand ---
 
 KisMoveAudioClipCommand::KisMoveAudioClipCommand(KisAudioTrack *sourceTrack,

@@ -46,6 +46,10 @@ Q_SIGNALS:
                         int newFrame);
     void sigMuteToggled(KisAudioTrack *track, bool muted);
     void sigVolumeChanged(KisAudioTrack *track, qreal volume);
+    void sigClipTrimmed(KisAudioClip *clip,
+                        int oldStartFrame, int newStartFrame,
+                        qreal oldInPoint, qreal newInPoint,
+                        qreal oldDuration, qreal newDuration);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -70,7 +74,14 @@ private:
     int m_frameOffset {0};
     qreal m_pixelsPerFrame {10.0};
 
-    // Drag state
+    enum DragMode { DragNone, DragMove, DragTrimLeft, DragTrimRight };
+    enum HandleZone { NoHandle, LeftHandle, RightHandle, ClipBody };
+    HandleZone handleZoneAt(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &localPos) const;
+    void updateTrim(const QPoint &globalPos);
+    void finishTrim();
+
+    // Drag/trim state
+    DragMode m_dragMode {DragNone};
     bool m_dragging {false};
     KisAudioClip *m_dragClip {nullptr};
     KisAudioTrack *m_dragSourceTrack {nullptr};
@@ -78,6 +89,13 @@ private:
     int m_dragStartFrame {0};
     int m_dragCurrentFrame {0};
     QPoint m_dragStartPos;
+
+    // Trim state (original values for undo)
+    int m_trimOrigStartFrame {0};
+    qreal m_trimOrigInPoint {0.0};
+    qreal m_trimOrigDuration {0.0};
+
+    static const int HANDLE_WIDTH = 6;
 };
 
 #endif // KIS_AUDIO_TRACK_CONTAINER_WIDGET_H

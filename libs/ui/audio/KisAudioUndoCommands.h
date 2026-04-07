@@ -100,6 +100,28 @@ private:
 };
 
 /**
+ * @brief Undo command for trimming an audio clip (adjusting in/out points).
+ */
+class KRITAUI_EXPORT KisTrimAudioClipCommand : public KUndo2Command
+{
+public:
+    KisTrimAudioClipCommand(KisAudioClip *clip,
+                            int oldStartFrame, int newStartFrame,
+                            qreal oldInPoint, qreal newInPoint,
+                            qreal oldDuration, qreal newDuration,
+                            KUndo2Command *parent = nullptr);
+
+    void redo() override;
+    void undo() override;
+
+private:
+    KisAudioClip *m_clip;
+    int m_oldStartFrame, m_newStartFrame;
+    qreal m_oldInPoint, m_newInPoint;
+    qreal m_oldDuration, m_newDuration;
+};
+
+/**
  * @brief Undo command for moving an audio clip (same-track or cross-track).
  */
 class KRITAUI_EXPORT KisMoveAudioClipCommand : public KUndo2Command

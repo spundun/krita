@@ -163,6 +163,8 @@ KisImportExportErrorCode KisAnimationVideoSaver::encode(const QString &savedFile
             QString filePath;
             qreal volume;
             int startFrame;
+            qreal inPoint;
+            qreal duration;
         };
         QVector<ExportClipInfo> audibleClips;
         KisAudioTrackModel *audioModel = m_doc->audioTrackModel();
@@ -173,7 +175,9 @@ KisImportExportErrorCode KisAnimationVideoSaver::encode(const QString &savedFile
                 KisAudioClip *clip = track->clip(c);
                 QFileInfo fi(clip->sourceFilePath());
                 if (fi.exists()) {
-                    audibleClips.append({fi.absoluteFilePath(), track->volume(), clip->timelineStartFrame()});
+                    audibleClips.append({fi.absoluteFilePath(), track->volume(),
+                                         clip->timelineStartFrame(),
+                                         clip->inPointSeconds(), clip->durationSeconds()});
                 }
             }
         }
@@ -201,7 +205,19 @@ KisImportExportErrorCode KisAnimationVideoSaver::encode(const QString &savedFile
                     QString label = QString("a%1").arg(i);
 
                     QString filters;
+                    if (ci.inPoint > 0.0 || ci.duration > 0.0) {
+                        filters += "atrim=";
+                        if (ci.inPoint > 0.0) {
+                            filters += QString("start=%1").arg(ci.inPoint);
+                        }
+                        if (ci.duration > 0.0) {
+                            qreal endTime = ci.inPoint + ci.duration;
+                            filters += QString("%1end=%2").arg(ci.inPoint > 0.0 ? ":" : "").arg(endTime);
+                        }
+                        filters += ",asetpts=PTS-STARTPTS";
+                    }
                     if (delayMs > 0) {
+                        if (!filters.isEmpty()) filters += ",";
                         filters += QString("adelay=%1|%1").arg(delayMs);
                     }
                     if (!qFuzzyCompare(ci.volume, 1.0)) {
