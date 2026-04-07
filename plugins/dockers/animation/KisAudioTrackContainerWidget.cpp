@@ -251,6 +251,45 @@ void KisAudioTrackContainerWidget::startDrag(KisAudioTrackWidget *widget, KisAud
     Q_UNUSED(pos);
 }
 
+int KisAudioTrackContainerWidget::clipDurationFrames(KisAudioClip *clip) const
+{
+    if (clip->durationSeconds() > 0.0) {
+        return qRound(clip->durationSeconds() * m_framerate);
+    } else if (clip->sourceDurationSeconds() > 0.0) {
+        return qRound((clip->sourceDurationSeconds() - clip->inPointSeconds()) * m_framerate);
+    }
+    return 1;
+}
+
+int KisAudioTrackContainerWidget::clampFrameToTrack(KisAudioTrack *track, KisAudioClip *clip, int proposedFrame) const
+{
+    int clipFrames = clipDurationFrames(clip);
+    int proposedEnd = proposedFrame + clipFrames;
+
+    for (int i = 0; i < track->clipCount(); ++i) {
+        KisAudioClip *other = track->clip(i);
+        if (other == clip) continue;
+
+        int otherStart = other->timelineStartFrame();
+        int otherEnd = otherStart + clipDurationFrames(other);
+
+        // Check if proposed position overlaps with this clip
+        if (proposedFrame < otherEnd && proposedEnd > otherStart) {
+            // Overlap — snap to whichever side is closer
+            int snapLeft = otherStart - clipFrames; // place just before other
+            int snapRight = otherEnd;               // place just after other
+
+            int distLeft = qAbs(proposedFrame - snapLeft);
+            int distRight = qAbs(proposedFrame - snapRight);
+
+            proposedFrame = (distLeft <= distRight) ? snapLeft : snapRight;
+            proposedEnd = proposedFrame + clipFrames;
+        }
+    }
+
+    return qMax(0, proposedFrame);
+}
+
 void KisAudioTrackContainerWidget::updateDrag(const QPoint &globalPos)
 {
     // Find which track widget the mouse is over
@@ -265,6 +304,10 @@ void KisAudioTrackContainerWidget::updateDrag(const QPoint &globalPos)
 
     int dragOffset = m_dragCurrentFrame - m_dragStartFrame;
     int ghostFrame = qMax(0, m_dragClip->timelineStartFrame() + dragOffset);
+
+    // Clamp to avoid overlapping with other clips on the target track
+    KisAudioTrack *targetTrack = targetWidget ? targetWidget->track() : m_dragSourceTrack;
+    ghostFrame = clampFrameToTrack(targetTrack, m_dragClip, ghostFrame);
 
     // Clear previous ghost
     if (m_dragTargetWidget && m_dragTargetWidget != targetWidget) {
@@ -292,6 +335,9 @@ void KisAudioTrackContainerWidget::finishDrag()
     KisAudioTrack *targetTrack = m_dragTargetWidget
         ? m_dragTargetWidget->track()
         : m_dragSourceTrack;
+
+    // Clamp to avoid overlapping with other clips on the target track
+    newFrame = clampFrameToTrack(targetTrack, m_dragClip, newFrame);
 
     // Don't emit if nothing changed
     bool changed = (newFrame != oldFrame) || (targetTrack != m_dragSourceTrack);
@@ -329,6 +375,45 @@ void KisAudioTrackContainerWidget::cancelDrag()
     for (KisAudioTrackWidget *w : m_trackWidgets) w->unsetCursor();
 }
 
+void KisAudioTrackContainerWidget::clipNeighborBounds(KisAudioTrack *track, KisAudioClip *clip,
+                                                      int &leftLimit, int &rightLimit) const
+{
+    // Find the nearest clip edges on the same track that constrain this clip.
+    // leftLimit: rightmost frame of any clip that ends before this clip starts (or 0)
+    // rightLimit: leftmost frame of any clip that starts after this clip ends (or INT_MAX)
+    leftLimit = 0;
+    rightLimit = INT_MAX;
+
+    int clipStart = clip->timelineStartFrame();
+    int clipEnd = clipStart; // approximate center for neighbor detection
+    if (clip->durationSeconds() > 0.0) {
+        clipEnd += qRound(clip->durationSeconds() * m_framerate);
+    }
+
+    for (int i = 0; i < track->clipCount(); ++i) {
+        KisAudioClip *other = track->clip(i);
+        if (other == clip) continue;
+
+        int otherStart = other->timelineStartFrame();
+        int otherEnd = otherStart;
+        if (other->durationSeconds() > 0.0) {
+            otherEnd += qRound(other->durationSeconds() * m_framerate);
+        } else if (other->sourceDurationSeconds() > 0.0) {
+            otherEnd += qRound((other->sourceDurationSeconds() - other->inPointSeconds()) * m_framerate);
+        } else {
+            otherEnd += 1; // minimal
+        }
+
+        if (otherEnd <= clipStart) {
+            // Clip is to the left
+            leftLimit = qMax(leftLimit, otherEnd);
+        } else if (otherStart >= clipEnd) {
+            // Clip is to the right
+            rightLimit = qMin(rightLimit, otherStart);
+        }
+    }
+}
+
 KisAudioTrackContainerWidget::HandleZone
 KisAudioTrackContainerWidget::handleZoneAt(KisAudioTrackWidget *widget, KisAudioClip *clip, const QPoint &localPos) const
 {
@@ -351,6 +436,10 @@ void KisAudioTrackContainerWidget::updateTrim(const QPoint &globalPos)
     qreal secondsDelta = static_cast<qreal>(frameDelta) / m_framerate;
     qreal srcDuration = m_dragClip->sourceDurationSeconds();
 
+    // Find neighbor clip boundaries on the same track
+    int leftLimit, rightLimit;
+    clipNeighborBounds(m_dragSourceTrack, m_dragClip, leftLimit, rightLimit);
+
     if (m_dragMode == DragTrimLeft) {
         // Left trim: adjust inPoint and timelineStartFrame together
         qreal newInPoint = m_trimOrigInPoint + secondsDelta;
@@ -366,14 +455,20 @@ void KisAudioTrackContainerWidget::updateTrim(const QPoint &globalPos)
 
         qreal inPointDelta = newInPoint - m_trimOrigInPoint;
         int frameShift = qRound(inPointDelta * m_framerate);
-        int newStartFrame = qMax(0, m_trimOrigStartFrame + frameShift);
+        int newStartFrame = qMax(leftLimit, m_trimOrigStartFrame + frameShift);
+
+        // If clamped by neighbor, recalculate inPoint from the clamped start frame
+        if (newStartFrame != m_trimOrigStartFrame + frameShift) {
+            int clampedShift = newStartFrame - m_trimOrigStartFrame;
+            inPointDelta = static_cast<qreal>(clampedShift) / m_framerate;
+            newInPoint = m_trimOrigInPoint + inPointDelta;
+        }
 
         // Adjust duration to keep right edge fixed
         qreal newDuration;
         if (m_trimOrigDuration > 0.0) {
             newDuration = m_trimOrigDuration - inPointDelta;
         } else {
-            // Was full source — now it has an explicit duration
             newDuration = srcDuration > 0.0 ? srcDuration - newInPoint : 0.0;
         }
         if (newDuration < 0.5 / m_framerate) return;
@@ -402,6 +497,13 @@ void KisAudioTrackContainerWidget::updateTrim(const QPoint &globalPos)
         // Can't extend past source duration
         if (srcDuration > 0.0 && currentInPoint + newDuration > srcDuration) {
             newDuration = srcDuration - currentInPoint;
+        }
+
+        // Can't overlap with neighboring clip on the same track
+        int endFrame = m_dragClip->timelineStartFrame() + qRound(newDuration * m_framerate);
+        if (endFrame > rightLimit) {
+            newDuration = static_cast<qreal>(rightLimit - m_dragClip->timelineStartFrame()) / m_framerate;
+            if (newDuration < 0.5 / m_framerate) return;
         }
 
         m_dragClip->setSilent(m_dragClip->timelineStartFrame(),
