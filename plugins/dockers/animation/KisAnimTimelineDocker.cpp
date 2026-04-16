@@ -43,6 +43,7 @@
 
 #include "KisAnimTimelineFramesModel.h"
 #include "KisAnimTimelineFramesView.h"
+#include "KisAnimTimelineTimeHeader.h"
 #include "KisAudioTrackContainerWidget.h"
 #include "KisAudioRecorder.h"
 #include "KisAudioRecordingDialog.h"
@@ -315,6 +316,19 @@ struct KisAnimTimelineDocker::Private
                 audioTrackContainer->setFrameWidth(static_cast<qreal>(colWidth));
             }
         });
+
+        // Resync audio scale when the frames view zoom changes (range/zoom ops)
+        if (auto *ruler = qobject_cast<KisAnimTimelineTimeHeader *>(framesView->horizontalHeader())) {
+            QObject::connect(ruler, &KisAnimTimelineTimeHeader::sigZoomChanged,
+                             audioTrackContainer, [this](qreal) {
+                int colWidth = framesView->horizontalHeader()->defaultSectionSize();
+                if (colWidth > 0) {
+                    int scrollValue = framesView->horizontalScrollBar()->value();
+                    audioTrackContainer->setFrameOffset(scrollValue / colWidth);
+                    audioTrackContainer->setFrameWidth(static_cast<qreal>(colWidth));
+                }
+            });
+        }
 
         connect(titlebar->removeAudioAction, &QAction::triggered, framesView, [&](){framesView->slotAudioChannelRemove();});
         connect(titlebar->muteAudioAction, &QAction::triggered, framesView, &KisAnimTimelineFramesView::slotAudioChannelMute);
@@ -722,6 +736,7 @@ void KisAnimTimelineDocker::updateFrameRegister()
 
     QSignalBlocker blocker(m_d->titlebar->frameRegister);
     m_d->titlebar->frameRegister->setValue(frame);
+    m_d->audioTrackContainer->setCurrentFrame(frame);
 }
 
 void KisAnimTimelineDocker::updatePlaybackStatistics()

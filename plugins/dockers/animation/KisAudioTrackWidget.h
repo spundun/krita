@@ -34,6 +34,7 @@ public:
     void setFrameWidth(qreal pixelsPerFrame);
     void setFramerate(int fps);
     void setDocumentEndFrame(int endFrame);
+    void setCurrentFrame(int frame);
 
     void setDragGhost(KisAudioClip *clip, int frame);
     void clearDragGhost();
@@ -60,6 +61,7 @@ private:
     qreal m_pixelsPerFrame {10.0};
     int m_framerate {24};
     int m_documentEndFrame {100};
+    int m_currentFrame {-1};
 
     // Header controls
     QToolButton *m_btnMute;

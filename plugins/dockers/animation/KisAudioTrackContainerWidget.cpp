@@ -98,6 +98,14 @@ void KisAudioTrackContainerWidget::setDocumentEndFrame(int endFrame)
     }
 }
 
+void KisAudioTrackContainerWidget::setCurrentFrame(int frame)
+{
+    m_currentFrame = frame;
+    for (KisAudioTrackWidget *w : m_trackWidgets) {
+        w->setCurrentFrame(frame);
+    }
+}
+
 void KisAudioTrackContainerWidget::rebuildTrackWidgets()
 {
     // Remove old widgets
@@ -116,6 +124,7 @@ void KisAudioTrackContainerWidget::rebuildTrackWidgets()
         trackWidget->setDocumentEndFrame(m_documentEndFrame);
         trackWidget->setFrameOffset(m_frameOffset);
         trackWidget->setFrameWidth(m_pixelsPerFrame);
+        trackWidget->setCurrentFrame(m_currentFrame);
         trackWidget->installEventFilter(this);
         connect(trackWidget, &KisAudioTrackWidget::sigTrackChanged,
                 this, &KisAudioTrackContainerWidget::sigTracksModified);
