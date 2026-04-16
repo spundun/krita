@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QDateTime>
+#include <QDebug>
 
 #include <klocalizedstring.h>
 
