@@ -124,6 +124,14 @@ void KisAudioTrackWidget::setDocumentEndFrame(int endFrame)
     }
 }
 
+void KisAudioTrackWidget::setCurrentFrame(int frame)
+{
+    if (m_currentFrame != frame) {
+        m_currentFrame = frame;
+        update();
+    }
+}
+
 void KisAudioTrackWidget::setDragGhost(KisAudioClip *clip, int frame)
 {
     m_ghostClip = clip;
@@ -188,6 +196,12 @@ void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
             painter.setPen(QPen(QColor(100, 160, 220).darker(130), 1, Qt::DashLine));
             painter.drawRect(r);
         }
+    }
+
+    if (m_currentFrame >= 0) {
+        int x = HEADER_WIDTH + qRound((m_currentFrame - m_frameOffset) * m_pixelsPerFrame);
+        painter.setPen(QPen(QColor(220, 70, 70), 1));
+        painter.drawLine(x, 0, x, height());
     }
 
     // Bottom border

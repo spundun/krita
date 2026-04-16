@@ -36,6 +36,7 @@ public:
     void setDocumentEndFrame(int endFrame);
     void setFrameOffset(int offset);
     void setFrameWidth(qreal pixelsPerFrame);
+    void setCurrentFrame(int frame);
 
 Q_SIGNALS:
     void sigTracksModified();
@@ -74,6 +75,7 @@ private:
     int m_documentEndFrame {100};
     int m_frameOffset {0};
     qreal m_pixelsPerFrame {10.0};
+    int m_currentFrame {-1};
 
     enum DragMode { DragNone, DragMove, DragTrimLeft, DragTrimRight };
     enum HandleZone { NoHandle, LeftHandle, RightHandle, ClipBody };
