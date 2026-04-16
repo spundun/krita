@@ -70,7 +70,7 @@ private:
     int m_ghostFrame {0};
 
     static const int HEADER_WIDTH = 200;
-    static const int TRACK_HEIGHT = 32;
+    static const int TRACK_HEIGHT = 20;
 
     void paintWaveform(QPainter &painter, KisAudioClip *clip, const QRect &clipRect) const;
 

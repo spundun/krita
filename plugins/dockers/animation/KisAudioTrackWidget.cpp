@@ -36,7 +36,7 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
     header->setFixedHeight(TRACK_HEIGHT);
 
     QHBoxLayout *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(4, 2, 4, 2);
+    headerLayout->setContentsMargins(4, 0, 4, 0);
     headerLayout->setSpacing(2);
 
     QLabel *nameLabel = new QLabel(track->name().isEmpty()
@@ -51,7 +51,7 @@ KisAudioTrackWidget::KisAudioTrackWidget(KisAudioTrack *track, QWidget *parent)
     m_btnMute->setCheckable(true);
     m_btnMute->setChecked(track->isMuted());
     m_btnMute->setToolTip(i18n("Mute track"));
-    m_btnMute->setFixedSize(22, 22);
+    m_btnMute->setFixedSize(18, 18);
     m_btnMute->setAutoRaise(true);
     headerLayout->addWidget(m_btnMute);
 
@@ -157,7 +157,7 @@ void KisAudioTrackWidget::paintEvent(QPaintEvent *event)
 
     const QColor clipColor = m_track->isMuted()
         ? palette().mid().color()
-        : QColor(100, 160, 220);
+        : QColor(55, 115, 175);
     const QColor clipBorder = clipColor.darker(130);
 
     for (int i = 0; i < m_track->clipCount(); ++i) {
@@ -255,12 +255,12 @@ void KisAudioTrackWidget::paintWaveform(QPainter &painter, KisAudioClip *clip, c
     if (rectWidth <= 0 || rectHeight <= 0 || clipDuration <= 0.0) return;
 
     qreal centerY = rect.top() + rectHeight / 2.0;
-    qreal halfHeight = (rectHeight - 4) / 2.0; // 2px padding top/bottom
+    qreal halfHeight = rectHeight / 2.0;
 
     // Waveform color: lighter than clip background
     QColor waveColor = m_track->isMuted()
         ? palette().mid().color().lighter(130)
-        : QColor(140, 190, 240);
+        : QColor(170, 210, 245);
 
     // Build a filled path: top half + mirrored bottom half
     QPainterPath topPath;
@@ -284,7 +284,7 @@ void KisAudioTrackWidget::paintWaveform(QPainter &painter, KisAudioClip *clip, c
         }
 
         qreal normalized = static_cast<qreal>(peak) / 32768.0;
-        qreal y = normalized * halfHeight;
+        qreal y = qMin(normalized * 3.0, 1.0) * halfHeight;
 
         topPath.lineTo(rect.left() + px, centerY - y);
         bottomPath.lineTo(rect.left() + px, centerY + y);
