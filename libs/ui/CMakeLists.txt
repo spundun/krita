@@ -387,6 +387,7 @@ set(kritaui_LIB_SRCS
     animation/KisDlgImportVideoAnimation.cpp
     animation/KisFrameDisplayProxy.cpp
     audio/KisAudioClip.cpp
+    audio/KisAudioMixer.cpp
     audio/KisAudioTrack.cpp
     audio/KisAudioTrackModel.cpp
     audio/KisAudioUndoCommands.cpp
@@ -760,9 +761,9 @@ if (ANDROID)
     target_link_libraries(kritaui PRIVATE Qt${QT_MAJOR_VERSION}::AndroidExtras)
 
     # Android APKs don't ship the ffmpeg CLI, so KisAudioClip decodes waveforms
-    # directly via libavformat/libavcodec/libswresample. These libs are already
-    # loaded at runtime via MLT; we just need the headers and explicit link.
-    find_package(FFmpeg COMPONENTS AVFORMAT AVCODEC AVUTIL SWRESAMPLE REQUIRED)
+    # and KisAudioMixer runs the track mix graph directly via libav*. These
+    # libs are already loaded at runtime via MLT; we just need headers + link.
+    find_package(FFmpeg COMPONENTS AVFORMAT AVCODEC AVFILTER AVUTIL SWRESAMPLE REQUIRED)
     target_include_directories(kritaui PRIVATE ${FFMPEG_INCLUDE_DIRS})
     target_link_libraries(kritaui PRIVATE ${FFMPEG_LIBRARIES})
 endif()
