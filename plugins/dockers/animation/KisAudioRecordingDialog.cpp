@@ -44,7 +44,10 @@ KisAudioRecordingDialog::KisAudioRecordingDialog(QWidget *parent)
     m_timerLabel = new QLabel("0:00", this);
     m_timerLabel->setAlignment(Qt::AlignCenter);
     QFont timerFont = m_timerLabel->font();
-    timerFont.setPointSize(timerFont.pointSize() + 6);
+    // Use QFontInfo to get the resolved point size: on Android the system
+    // font is often specified in pixels, so QFont::pointSize() returns -1
+    // and "+6" ends up at ~5pt.
+    timerFont.setPointSize(QFontInfo(timerFont).pointSize() + 6);
     timerFont.setBold(true);
     m_timerLabel->setFont(timerFont);
     mainLayout->addWidget(m_timerLabel);
