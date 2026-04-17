@@ -280,19 +280,6 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
 #endif
 
 #ifdef Q_OS_ANDROID
-    const QString write_permission = "android.permission.WRITE_EXTERNAL_STORAGE";
-    const QStringList permissions = { write_permission };
-    const QtAndroid::PermissionResultMap resultHash =
-            QtAndroid::requestPermissionsSync(QStringList(permissions));
-
-    if (resultHash[write_permission] == QtAndroid::PermissionResult::Denied) {
-        // TODO: show a dialog and graciously exit
-        dbgKrita << "Permission denied by the user";
-    }
-    else {
-        dbgKrita << "Permission granted";
-    }
-
     KisAndroidCrashHandler::handler_init();
 
     qputenv("FONTCONFIG_PATH",
