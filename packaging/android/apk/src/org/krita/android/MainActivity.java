@@ -149,7 +149,12 @@ public class MainActivity extends QtActivity {
         // Docs say: this method will not be called if the activity's hosting process
         // is killed. This means, for us that the service has been stopped.
 
-        Log.i(TAG, "[onDestroy]");
+        // Diagnostic: log what kind of teardown this is. On ChromeOS ARC we've
+        // observed rapid destroy+restart cycles; this captures whether Android
+        // considers each one a config change, an explicit finish, or a plain destroy.
+        Log.i(TAG, "[onDestroy] isChangingConfigurations=" + isChangingConfigurations()
+                   + " isFinishing=" + isFinishing()
+                   + " taskRoot=" + isTaskRoot());
         startServiceGeneric(DocumentSaverService.KILL_PROCESS);
 
         super.onDestroy();
