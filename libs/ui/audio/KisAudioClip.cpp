@@ -250,13 +250,6 @@ void KisAudioClip::generateWaveform()
         }
     }
 
-    qDebug() << "KisAudioClip::generateWaveform:" << realPath
-             << "input:" << codecCtx->sample_rate << "Hz"
-             << codecCtx->ch_layout.nb_channels << "ch"
-             << "sampleFmt:" << codecCtx->sample_fmt
-             << "-> output samples:" << m_waveformData.size()
-             << "(implies" << (static_cast<qreal>(m_waveformData.size()) / WAVEFORM_SAMPLE_RATE) << "s at 8kHz)";
-
     av_frame_free(&frame);
     av_packet_free(&pkt);
     swr_free(&swr);
@@ -346,7 +339,6 @@ qreal KisAudioClip::probeFileDuration(const QString &filePath)
             }
         }
     }
-    qDebug() << "KisAudioClip::probeFileDuration:" << filePath << "->" << duration << "s";
     avformat_close_input(&fmtCtx);
     return duration;
 #else

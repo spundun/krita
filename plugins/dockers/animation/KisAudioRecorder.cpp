@@ -113,7 +113,6 @@ bool KisAudioRecorder::startRecording()
     if (checkException("start")) return false;
 
     m_recording = true;
-    qDebug() << "Audio recording started:" << m_outputFile;
     return true;
 }
 
@@ -141,8 +140,6 @@ void KisAudioRecorder::stopRecording()
     if (env->ExceptionCheck()) env->ExceptionClear();
     m_mediaRecorder = QAndroidJniObject();
     m_recording = false;
-
-    qDebug() << "Audio recording stopped:" << m_outputFile;
 
     const QFileInfo fi(m_outputFile);
     if (fi.exists() && fi.size() > 0) {
@@ -196,7 +193,6 @@ bool KisAudioRecorder::startRecording()
     }
 
     m_recording = true;
-    qWarning() << "Audio recording started:" << m_outputFile;
     return true;
 }
 
@@ -214,7 +210,6 @@ void KisAudioRecorder::stopRecording()
     }
 
     m_recording = false;
-    qWarning() << "Audio recording stopped:" << m_outputFile;
 
     QFileInfo fi(m_outputFile);
     if (fi.exists() && fi.size() > 44) { // WAV header is 44 bytes

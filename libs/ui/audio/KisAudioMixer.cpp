@@ -225,13 +225,6 @@ bool mixClipsToWav(const QVector<ClipInfo> &clips, const QString &outputPath, in
 {
     if (clips.isEmpty()) return false;
 
-    for (int i = 0; i < clips.size(); ++i) {
-        qDebug() << "KisAudioMixer[" << i << "]" << clips[i].filePath
-                 << "start=" << clips[i].startFrame << "@" << framerate << "fps"
-                 << "in=" << clips[i].inPoint << "dur=" << clips[i].duration
-                 << "vol=" << clips[i].volume;
-    }
-
     // 1) Resolve content URIs and open a decoder per clip.
     QVector<Input> inputs(clips.size());
     auto cleanup = [&inputs]() {
@@ -411,7 +404,6 @@ bool mixClipsToWav(const QVector<ClipInfo> &clips, const QString &outputPath, in
         qWarning() << "KisAudioMixer: mix failed during pump/encode";
         return false;
     }
-    qDebug() << "KisAudioMixer: wrote" << outputPath;
     return true;
 }
 
