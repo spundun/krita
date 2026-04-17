@@ -14,6 +14,12 @@
 
 QString KisAndroidFileProxy::getFileFromContentUri(QString contentUri)
 {
+    // Pass through real file paths unchanged. Only content:// URIs need to be
+    // copied into app-private storage before they can be opened by native code.
+    if (!contentUri.startsWith(QStringLiteral("content://"))) {
+        return contentUri;
+    }
+
     QFile file(contentUri);
     const QString savePath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
 
