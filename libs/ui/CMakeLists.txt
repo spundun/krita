@@ -758,6 +758,13 @@ if (ANDROID)
     target_link_libraries(kritaui PRIVATE GLESv3)
     target_link_libraries(kritaui PUBLIC Qt${QT_MAJOR_VERSION}::Gui)
     target_link_libraries(kritaui PRIVATE Qt${QT_MAJOR_VERSION}::AndroidExtras)
+
+    # Android APKs don't ship the ffmpeg CLI, so KisAudioClip decodes waveforms
+    # directly via libavformat/libavcodec/libswresample. These libs are already
+    # loaded at runtime via MLT; we just need the headers and explicit link.
+    find_package(FFmpeg COMPONENTS AVFORMAT AVCODEC AVUTIL SWRESAMPLE REQUIRED)
+    target_include_directories(kritaui PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(kritaui PRIVATE ${FFMPEG_LIBRARIES})
 endif()
 
 if (HAIKU)
