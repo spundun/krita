@@ -36,6 +36,7 @@
 
 #ifdef Q_OS_ANDROID
 #include <KisAndroidFileProxy.h>
+#include "audio/KisAudioMixer.h"
 #endif
 
 #include "kis_debug.h"
@@ -486,6 +487,26 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
         return;
     }
 
+    QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    QString mixFile = QDir(tempDir).filePath("krita_audio_mix.wav");
+
+#ifdef Q_OS_ANDROID
+    // Android APK doesn't ship the ffmpeg CLI. Run the same filter graph
+    // in-process via libavfilter instead, writing to the same temp WAV path.
+    QVector<KisAudioMixer::ClipInfo> mixerClips;
+    mixerClips.reserve(audibleClips.size());
+    for (const ClipInfo &ci : audibleClips) {
+        mixerClips.append({ci.filePath, ci.volume, ci.startFrame, ci.inPoint, ci.duration});
+    }
+    if (KisAudioMixer::mixClipsToWav(mixerClips, mixFile, framerate)) {
+        setupProducer(boost::optional<QFileInfo>(QFileInfo(mixFile)));
+    } else {
+        // Mix failed — fall back to first clip raw (no trim/delay/volume).
+        setupProducer(boost::optional<QFileInfo>(QFileInfo(audibleClips.first().filePath)));
+    }
+    return;
+#endif
+
     // Mix all audible clips into a single temp file using FFmpeg,
     // applying per-clip delay (timelineStartFrame) and volume.
     QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
@@ -495,9 +516,6 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
         setupProducer(boost::optional<QFileInfo>(file));
         return;
     }
-
-    QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    QString mixFile = QDir(tempDir).filePath("krita_audio_mix.wav");
 
     // Build FFmpeg filter graph with per-clip delay and volume:
     //   [0]adelay=500|500,volume=0.8[a0]; [1]adelay=0|0,volume=1.0[a1]; [a0][a1]amix=inputs=2
