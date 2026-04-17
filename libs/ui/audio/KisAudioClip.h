@@ -116,6 +116,7 @@ private:
     qreal m_sourceDurationSeconds {0.0};
 
     QVector<qint16> m_waveformData;
+    bool m_waveformAttempted {false};
     static const int WAVEFORM_SAMPLE_RATE = 8000;
 };
 
