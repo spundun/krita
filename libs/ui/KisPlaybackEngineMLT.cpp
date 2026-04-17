@@ -35,6 +35,9 @@
 #include "KisRollingSumAccumulatorWrapper.h"
 
 #ifdef Q_OS_ANDROID
+#include <QAtomicInt>
+#include <QtConcurrent>
+#include <QFutureWatcher>
 #include <KisAndroidFileProxy.h>
 #include "audio/KisAudioMixer.h"
 #endif
@@ -285,6 +288,12 @@ public:
     double playbackSpeed;
     bool mute;
 
+#ifdef Q_OS_ANDROID
+    // Bumped on every setupFromTrackModel call so backgrounded mix jobs
+    // whose result is superseded can discard themselves on completion.
+    QAtomicInt mixGeneration {0};
+#endif
+
     FrameWaitingInterface frameWaitingInterface;
     FrameRenderingStats frameStats;
 };
@@ -492,18 +501,47 @@ void KisPlaybackEngineMLT::setupFromTrackModel(KisAudioTrackModel *model)
 
 #ifdef Q_OS_ANDROID
     // Android APK doesn't ship the ffmpeg CLI. Run the same filter graph
-    // in-process via libavfilter instead, writing to the same temp WAV path.
+    // in-process via libavfilter — but do it on a worker thread so loads
+    // and clip edits don't block the GUI thread for the 1–2 seconds it
+    // takes to decode+mix+encode. The MLT producer isn't swapped until
+    // the mix completes on the GUI thread.
     QVector<KisAudioMixer::ClipInfo> mixerClips;
     mixerClips.reserve(audibleClips.size());
     for (const ClipInfo &ci : audibleClips) {
         mixerClips.append({ci.filePath, ci.volume, ci.startFrame, ci.inPoint, ci.duration});
     }
-    if (KisAudioMixer::mixClipsToWav(mixerClips, mixFile, framerate)) {
-        setupProducer(boost::optional<QFileInfo>(QFileInfo(mixFile)));
-    } else {
-        // Mix failed — fall back to first clip raw (no trim/delay/volume).
-        setupProducer(boost::optional<QFileInfo>(QFileInfo(audibleClips.first().filePath)));
+
+    // Ensure the producer slot isn't empty — MLT consumer expects something
+    // to hand to the consumer callback while the mix runs. A silent "count"
+    // producer is set by setupProducer(boost::none).
+    if (!m_d->canvasProducers.contains(activeCanvas())) {
+        setupProducer(boost::none);
     }
+
+    // Each call bumps the generation so a stale completing mix can discard
+    // its result when a newer request has already been enqueued. This makes
+    // rapid-fire edits (drag, trim) converge to the latest clip state.
+    const int generation = m_d->mixGeneration.fetchAndAddOrdered(1) + 1;
+
+    auto *watcher = new QFutureWatcher<bool>(this);
+    connect(watcher, &QFutureWatcher<bool>::finished, this,
+            [this, watcher, generation, mixFile]() {
+                const bool success = watcher->result();
+                watcher->deleteLater();
+                if (generation != m_d->mixGeneration.loadAcquire()) {
+                    // Superseded by a newer mix request.
+                    return;
+                }
+                if (success) {
+                    StopAndResume pause(m_d.data());
+                    setupProducer(boost::optional<QFileInfo>(QFileInfo(mixFile)));
+                }
+                // On failure: leave current producer in place. Better to keep
+                // playing the previous mix than to revert to the first-clip-raw
+                // fallback, which would drop trim/delay/volume.
+            });
+    watcher->setFuture(QtConcurrent::run(&KisAudioMixer::mixClipsToWav,
+                                         mixerClips, mixFile, framerate));
     return;
 #endif
 
