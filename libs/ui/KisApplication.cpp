@@ -1195,6 +1195,14 @@ void KisApplication::checkAutosaveFiles()
                 Q_FOREACH (const QString &path, autosavePaths) {
                     KisMainWindow::OpenFlags flags = d->batchRun ? KisMainWindow::BatchMode : KisMainWindow::None;
                     d->mainWindow->openDocument(path, flags | KisMainWindow::RecoveryFile);
+                    // Once recovered, the source autosave file has served its
+                    // purpose — the in-memory document is now the authoritative
+                    // copy and will generate its own fresh autosave under a new
+                    // filename. Leaving the source file on disk causes each
+                    // subsequent launch to re-offer it for recovery, creating
+                    // an unbounded accumulation of autosave files across sessions.
+                    KisUsageLogger::log(QStringLiteral("Removing recovered autosave file %1").arg(path));
+                    QFile::remove(path);
                 }
             }
         }
