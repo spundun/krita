@@ -11,18 +11,22 @@
 #include <QScopedPointer>
 #include <QString>
 
+#ifdef Q_OS_ANDROID
+#include <QAndroidJniObject>
+#else
 class QProcess;
+#endif
 
 /**
- * @brief Simple audio recorder that captures microphone input to a WAV file
- * using FFmpeg as a subprocess.
+ * @brief Simple audio recorder that captures microphone input to a file.
  *
- * Uses `ffmpeg -f alsa -i default` for recording, which is more reliable
- * than Qt Multimedia in virtualized environments (e.g., ChromeOS containers).
+ * Desktop (Linux/macOS/Windows): shells out to FFmpeg, producing a WAV file.
+ * Android: wraps android.media.MediaRecorder via JNI, producing an M4A/AAC file.
+ * Both backends expose the same API; downstream consumers only see the file path.
  *
  * Usage:
- *   recorder->startRecording();  // starts FFmpeg capture to a temp file
- *   recorder->stopRecording();   // stops FFmpeg and emits sigRecordingFinished
+ *   recorder->startRecording();   // begins capture to a temp file
+ *   recorder->stopRecording();    // stops and emits sigRecordingFinished
  */
 class KisAudioRecorder : public QObject
 {
@@ -36,7 +40,8 @@ public:
 
     /**
      * @brief Start recording audio from the default microphone.
-     * @return true if the FFmpeg process started successfully.
+     * @return true if capture started successfully. On Android, returns false
+     *   if the RECORD_AUDIO permission was denied; the caller may try again.
      */
     bool startRecording();
 
@@ -55,7 +60,11 @@ Q_SIGNALS:
     void sigRecordingError(const QString &errorMessage);
 
 private:
+#ifdef Q_OS_ANDROID
+    QAndroidJniObject m_mediaRecorder;
+#else
     QScopedPointer<QProcess> m_ffmpegProcess;
+#endif
     QString m_outputFile;
     bool m_recording {false};
 };

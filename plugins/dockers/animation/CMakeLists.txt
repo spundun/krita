@@ -53,6 +53,10 @@ generate_export_header(kritaanimationdocker_static BASE_NAME kritaanimationdocke
 
 target_link_libraries(kritaanimationdocker_static kritaui kritawidgets)
 
+if(ANDROID)
+    target_link_libraries(kritaanimationdocker_static Qt${QT_MAJOR_VERSION}::AndroidExtras)
+endif()
+
 kis_add_library(kritaanimationdocker MODULE KisAnimDockers.cpp)
 
 target_link_libraries(kritaanimationdocker kritaanimationdocker_static)
