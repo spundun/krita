@@ -216,6 +216,7 @@ public class MainActivity extends QtActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        logMotion("touch", event);
         if (isStylusPointer(event)) {
             final int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP) {
@@ -254,6 +255,7 @@ public class MainActivity extends QtActivity {
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
+        logMotion("generic", event);
         // We manually pass these events to the QPA Android because,
         // android doesn't send events of type other than SOURCE_CLASS_POINTER
         // to the view which was just tapped. So, this view will never get to
@@ -262,6 +264,38 @@ public class MainActivity extends QtActivity {
             return QtNative.getInputEventDispatcher().sendGenericMotionEvent(event, event.getDeviceId());
         }
         return super.onGenericMotionEvent(event);
+    }
+
+    private static void logMotion(String tag, MotionEvent e) {
+        if (e == null) return;
+        final int tool = e.getPointerCount() > 0 ? e.getToolType(0) : -1;
+        final int source = e.getSource();
+        // Suppress MOVE spam; keep downs/ups/hover-transitions + periodic samples.
+        final int action = e.getActionMasked();
+        final boolean verboseAction =
+            action == MotionEvent.ACTION_DOWN ||
+            action == MotionEvent.ACTION_UP ||
+            action == MotionEvent.ACTION_HOVER_ENTER ||
+            action == MotionEvent.ACTION_HOVER_EXIT ||
+            action == MotionEvent.ACTION_CANCEL;
+        if (!verboseAction && (e.getEventTime() % 100) != 0) {
+            return;
+        }
+        final String name;
+        switch (action) {
+            case MotionEvent.ACTION_DOWN: name = "DOWN"; break;
+            case MotionEvent.ACTION_UP: name = "UP"; break;
+            case MotionEvent.ACTION_MOVE: name = "MOVE"; break;
+            case MotionEvent.ACTION_HOVER_ENTER: name = "HOVER_ENTER"; break;
+            case MotionEvent.ACTION_HOVER_EXIT: name = "HOVER_EXIT"; break;
+            case MotionEvent.ACTION_HOVER_MOVE: name = "HOVER_MOVE"; break;
+            case MotionEvent.ACTION_CANCEL: name = "CANCEL"; break;
+            default: name = "act=" + action; break;
+        }
+        Log.d(TAG, String.format(
+            "[JAVA-DIAG] %s %s x=%.1f y=%.1f p=%.3f tool=%d src=0x%x btns=0x%x dev=%d",
+            tag, name, e.getX(), e.getY(), e.getPressure(),
+            tool, source, e.getButtonState(), e.getDeviceId()));
     }
 
     public void onUserInteraction() {
