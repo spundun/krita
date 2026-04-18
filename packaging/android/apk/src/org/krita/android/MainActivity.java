@@ -13,6 +13,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -33,6 +35,44 @@ public class MainActivity extends QtActivity {
 
     private boolean haveLibsLoaded = false;
     private boolean serviceStarted = false;
+
+    // Workaround for ChromeOS ARC fragmenting a single stylus stroke into
+    // rapid ACTION_UP/ACTION_DOWN bursts. When the Android layer reports
+    // a stylus ACTION_UP that is quickly followed by an ACTION_DOWN at a
+    // nearby position, treat the pair as a continuation of the stroke:
+    // discard both and forward a synthetic ACTION_MOVE in their place.
+    private static final int STYLUS_DEBOUNCE_MS = 200;
+    private static final float STYLUS_DEBOUNCE_DIST_PX = 300f;
+    private final Handler mStylusHandler = new Handler(Looper.getMainLooper());
+    private MotionEvent mPendingStylusUp = null;
+    private long mPendingStylusUpEventTime = 0;
+    private final Runnable mFlushPendingStylusUp = new Runnable() {
+        @Override
+        public void run() {
+            if (mPendingStylusUp != null) {
+                MotionEvent up = mPendingStylusUp;
+                mPendingStylusUp = null;
+                MainActivity.super.dispatchTouchEvent(up);
+                up.recycle();
+            }
+        }
+    };
+
+    private void flushPendingStylusUp() {
+        if (mPendingStylusUp != null) {
+            mStylusHandler.removeCallbacks(mFlushPendingStylusUp);
+            MotionEvent up = mPendingStylusUp;
+            mPendingStylusUp = null;
+            super.dispatchTouchEvent(up);
+            up.recycle();
+        }
+    }
+
+    private static boolean isStylusPointer(MotionEvent e) {
+        if (e == null || e.getPointerCount() == 0) return false;
+        final int t = e.getToolType(0);
+        return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER;
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -172,6 +212,44 @@ public class MainActivity extends QtActivity {
         }
 
         return super.onKeyUp(keyCode, event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (isStylusPointer(event)) {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP) {
+                // Buffer: if a nearby ACTION_DOWN follows quickly, we'll
+                // treat it as continuation and discard both.
+                flushPendingStylusUp();
+                mPendingStylusUp = MotionEvent.obtain(event);
+                mPendingStylusUpEventTime = event.getEventTime();
+                mStylusHandler.postDelayed(mFlushPendingStylusUp, STYLUS_DEBOUNCE_MS);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_DOWN && mPendingStylusUp != null) {
+                final long gap = event.getEventTime() - mPendingStylusUpEventTime;
+                final float dx = event.getX() - mPendingStylusUp.getX();
+                final float dy = event.getY() - mPendingStylusUp.getY();
+                final float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                if (gap >= 0 && gap < STYLUS_DEBOUNCE_MS && dist < STYLUS_DEBOUNCE_DIST_PX) {
+                    // Spurious UP/DOWN pair — merge by rewriting the DOWN as MOVE.
+                    mStylusHandler.removeCallbacks(mFlushPendingStylusUp);
+                    mPendingStylusUp.recycle();
+                    mPendingStylusUp = null;
+                    MotionEvent move = MotionEvent.obtain(event);
+                    move.setAction(MotionEvent.ACTION_MOVE);
+                    final boolean handled = super.dispatchTouchEvent(move);
+                    move.recycle();
+                    return handled;
+                }
+            }
+        }
+        // Any non-mergeable event (including non-stylus) flushes pending UP first.
+        if (mPendingStylusUp != null) {
+            flushPendingStylusUp();
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
