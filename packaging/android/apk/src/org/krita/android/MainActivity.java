@@ -52,6 +52,7 @@ public class MainActivity extends QtActivity {
             if (mPendingStylusUp != null) {
                 MotionEvent up = mPendingStylusUp;
                 mPendingStylusUp = null;
+                Log.d(TAG, String.format("[DEBOUNCE] timeout flush UP at (%.1f, %.1f)", up.getX(), up.getY()));
                 MainActivity.super.dispatchTouchEvent(up);
                 up.recycle();
             }
@@ -63,6 +64,7 @@ public class MainActivity extends QtActivity {
             mStylusHandler.removeCallbacks(mFlushPendingStylusUp);
             MotionEvent up = mPendingStylusUp;
             mPendingStylusUp = null;
+            Log.d(TAG, String.format("[DEBOUNCE] early flush UP at (%.1f, %.1f)", up.getX(), up.getY()));
             super.dispatchTouchEvent(up);
             up.recycle();
         }
@@ -226,6 +228,7 @@ public class MainActivity extends QtActivity {
                 mPendingStylusUp = MotionEvent.obtain(event);
                 mPendingStylusUpEventTime = event.getEventTime();
                 mStylusHandler.postDelayed(mFlushPendingStylusUp, STYLUS_DEBOUNCE_MS);
+                Log.d(TAG, String.format("[DEBOUNCE] buffered UP at (%.1f, %.1f) t=%d", event.getX(), event.getY(), mPendingStylusUpEventTime));
                 return true;
             }
             if (action == MotionEvent.ACTION_DOWN && mPendingStylusUp != null) {
@@ -240,9 +243,12 @@ public class MainActivity extends QtActivity {
                     mPendingStylusUp = null;
                     MotionEvent move = MotionEvent.obtain(event);
                     move.setAction(MotionEvent.ACTION_MOVE);
+                    Log.d(TAG, String.format("[DEBOUNCE] merged DOWN->MOVE at (%.1f, %.1f) gap=%dms dist=%.1fpx", event.getX(), event.getY(), gap, dist));
                     final boolean handled = super.dispatchTouchEvent(move);
                     move.recycle();
                     return handled;
+                } else {
+                    Log.d(TAG, String.format("[DEBOUNCE] skip merge: gap=%dms dist=%.1fpx (thresholds %dms %.0fpx)", gap, dist, STYLUS_DEBOUNCE_MS, STYLUS_DEBOUNCE_DIST_PX));
                 }
             }
         }
