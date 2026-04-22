@@ -6,6 +6,7 @@
 
 #include "kis_transaction_data.h"
 
+#include <QDebug>
 #include "kis_pixel_selection.h"
 #include "kis_paint_device.h"
 #include "kis_paint_device_frames_interface.h"
@@ -141,6 +142,10 @@ void KisTransactionData::endTransaction()
         m_d->savedDataManager->commit();
         m_d->newOffset = QPoint(m_d->device->x(), m_d->device->y());
         m_d->defaultPixelChanged = m_d->oldDefaultPixel != m_d->device->defaultPixel();
+
+        qDebug().noquote() << "[FIRST-STROKE] endTransaction device=" << (void*)m_d->device.data()
+                           << "newOffset=" << m_d->newOffset
+                           << "defaultPixelChanged=" << m_d->defaultPixelChanged;
 
         if (m_d->interstrokeInfo) {
             m_d->interstrokeInfo->endTransactionCommand.reset(m_d->interstrokeInfo->factory->createEndTransactionCommand());

@@ -6,6 +6,7 @@
 
 #include "kis_painter_based_stroke_strategy.h"
 
+#include <QDebug>
 #include <KoColorSpace.h>
 #include <KoColor.h>
 #include <KoCompositeOp.h>
@@ -338,6 +339,12 @@ void KisPainterBasedStrokeStrategy::initStrokeCallback()
         m_targetDevice = targetDevice;
         m_activeSelection = selection;
 
+        qDebug().noquote() << "[FIRST-STROKE] init strategy=" << (void*)this
+                           << "hasIndirectPainting=" << hasIndirectPainting
+                           << "nodeName=" << (node ? node->name() : QString("(null)"))
+                           << "nodePaintDevice=" << (void*)paintDevice.data()
+                           << "targetDevice=" << (void*)targetDevice.data();
+
         // sanity check: selection should be applied only once
         if (selection && !m_strokeInfos.isEmpty()) {
             KisIndirectPaintingSupport *indirect =
@@ -391,6 +398,11 @@ void KisPainterBasedStrokeStrategy::finishStrokeCallback()
     KisNodeSP node = m_resources->currentNode();
     KisIndirectPaintingSupport *indirect =
         dynamic_cast<KisIndirectPaintingSupport*>(node.data());
+
+    qDebug().noquote() << "[FIRST-STROKE] finish strategy=" << (void*)this
+                       << "nodeName=" << (node ? node->name() : QString("(null)"))
+                       << "nodePaintDevice=" << (void*)(node ? node->paintDevice().data() : nullptr)
+                       << "hasTempTarget=" << (indirect && indirect->hasTemporaryTarget());
 
     KisPostExecutionUndoAdapter *undoAdapter =
         m_resources->postExecutionUndoAdapter();
