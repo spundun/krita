@@ -97,13 +97,58 @@ public:
     int recursiveCounter = 0;
     int brokenByRecursion = 0;
 
+    /**
+     * Guards against two failure modes observed when KisShortcutMatcher
+     * is re-entered synchronously from inside a shortcut's
+     * action->begin() (e.g. on Android/ARC, the first stylus press
+     * triggers an input-device change that runs slotAboutToChangeTool →
+     * lostFocusEvent synchronously inside tryRunReadyShortcut).
+     *
+     * RecursionGuard increments this counter for the duration of
+     * action->begin(), so code can tell "I am being invoked from within
+     * an active begin() call" vs. "I am a top-level dispatch".
+     *
+     * Two distinct teardown paths must be suppressed during begin() on
+     * Android/ARC; this counter is only used by the first:
+     *
+     *  1. lostFocusEvent() ordinarily calls forceEndRunningShortcut(),
+     *     which clears m_d->runningShortcut. Doing that mid-begin()
+     *     strands the stroke: the tool's helper is set up, but the
+     *     matcher forgets the shortcut, so no further pointerMoved()
+     *     dispatch or tryEndRunningShortcut() follows. That method
+     *     therefore bails out when this counter is > 0.
+     *
+     *  2. The "modal dialog pumped the event loop" guard
+     *     (brokenByRecursion, commit b8870d023) would otherwise fire
+     *     an unwanted action->end() at the bottom of tryRunReadyShortcut
+     *     when a signal-driven callback re-enters the matcher during
+     *     begin(). That path is handled separately by passing
+     *     kSignalCallback to RecursionNotifier; see below.
+     */
+    int insideShortcutBegin = 0;
+
+    // Selector for RecursionNotifier's second argument. Pass
+    // kSignalCallback at call sites where this method is invoked
+    // synchronously from a Qt signal or internal state reset (focus
+    // callbacks, tool-proxy signals, state resets) rather than from a
+    // user-input dispatch. That tells the notifier NOT to flip
+    // brokenByRecursion, so it won't trip the 2019 guard in
+    // tryRun*Shortcut when the callback fires synchronously during
+    // begin(). kInputEventEntry is the default and suits every
+    // Qt-event-driven entry point (keyPressed, buttonPressed,
+    // pointerMoved, touch*, gesture*, etc.).
+    static constexpr bool kSignalCallback = false;
+    static constexpr bool kInputEventEntry = true;
 
     struct RecursionNotifier {
-        RecursionNotifier(KisShortcutMatcher *_q)
+        RecursionNotifier(KisShortcutMatcher *_q,
+                          bool isInputEventEntry = kInputEventEntry)
             : q(_q)
         {
             q->m_d->recursiveCounter++;
-            q->m_d->brokenByRecursion++;
+            if (isInputEventEntry) {
+                q->m_d->brokenByRecursion++;
+            }
         }
 
         ~RecursionNotifier() {
@@ -122,9 +167,11 @@ public:
             : q(_q)
         {
             q->m_d->brokenByRecursion = 0;
+            q->m_d->insideShortcutBegin++;
         }
 
         ~RecursionGuard() {
+            q->m_d->insideShortcutBegin--;
         }
 
         bool brokenByRecursion() const {
@@ -630,7 +677,7 @@ Qt::MouseButtons listToFlags(const QList<Qt::MouseButton> &list) {
 
 void KisShortcutMatcher::reinitialize()
 {
-    Private::RecursionNotifier notifier(this);
+    Private::RecursionNotifier notifier(this, Private::kSignalCallback);
 
 
     reset("reinitialize");
@@ -645,7 +692,7 @@ void KisShortcutMatcher::reinitialize()
 
 void KisShortcutMatcher::reinitializeButtons()
 {
-    Private::RecursionNotifier notifier(this);
+    Private::RecursionNotifier notifier(this, Private::kSignalCallback);
 
     m_d->buttons.clear();
     DEBUG_ACTION("reinitializing buttons");
@@ -673,7 +720,7 @@ void KisShortcutMatcher::handlePolledKeys(const QVector<Qt::Key> &keys)
         }
     }
 
-    Private::RecursionNotifier notifier(this);
+    Private::RecursionNotifier notifier(this, Private::kSignalCallback);
 
     if (notifier.isInRecursion()) {
         forceDeactivateAllActions();
@@ -712,9 +759,15 @@ bool KisShortcutMatcher::hasPolledKeys()
 
 void KisShortcutMatcher::lostFocusEvent(const QPointF &localPos)
 {
-    Private::RecursionNotifier notifier(this);
+    Private::RecursionNotifier notifier(this, Private::kSignalCallback);
 
     DEBUG_ACTION("lostFocusEvent");
+
+    // Don't tear down a stroke whose begin() is still on the stack
+    // above us — see Private::insideShortcutBegin for the full story.
+    if (m_d->insideShortcutBegin > 0) {
+        return;
+    }
 
     if (m_d->runningShortcut) {
         forceEndRunningShortcut(localPos);
@@ -733,7 +786,7 @@ void KisShortcutMatcher::lostFocusEvent(const QPointF &localPos)
 
 void KisShortcutMatcher::toolHasBeenActivated()
 {
-    Private::RecursionNotifier notifier(this);
+    Private::RecursionNotifier notifier(this, Private::kSignalCallback);
 
     DEBUG_ACTION("toolHasBeenActivated");
 
