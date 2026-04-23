@@ -317,6 +317,58 @@ bool KisInputManager::eventFilterImpl(QEvent * event)
 {
     bool retval = false;
 
+#ifdef Q_OS_ANDROID
+    switch (event->type()) {
+    case QEvent::TabletEnterProximity:
+    case QEvent::TabletLeaveProximity:
+    case QEvent::TabletPress:
+    case QEvent::TabletMove:
+    case QEvent::TabletRelease: {
+        QTabletEvent *te = static_cast<QTabletEvent *>(event);
+        qDebug() << "[TABLET-DIAG] tablet"
+                 << event->type()
+                 << "pos=" << te->posF()
+                 << "global=" << te->globalPosF()
+                 << "ptype=" << te->pointerType()
+                 << "dev=" << te->deviceType()
+                 << "btn=" << te->button()
+                 << "btns=" << te->buttons()
+                 << "p=" << te->pressure();
+        break;
+    }
+    case QEvent::MouseMove:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+    case QEvent::MouseButtonDblClick: {
+        QMouseEvent *me = static_cast<QMouseEvent *>(event);
+        qDebug() << "[TABLET-DIAG] mouse"
+                 << event->type()
+                 << "pos=" << me->pos()
+                 << "btn=" << me->button()
+                 << "synth=" << (me->source() != Qt::MouseEventNotSynthesized);
+        break;
+    }
+    case QEvent::TouchBegin:
+    case QEvent::TouchUpdate:
+    case QEvent::TouchEnd:
+    case QEvent::TouchCancel: {
+        QTouchEvent *te = static_cast<QTouchEvent *>(event);
+        qDebug() << "[TABLET-DIAG] touch"
+                 << event->type()
+                 << "points=" << te->touchPoints().size();
+        break;
+    }
+    case QEvent::FocusIn:
+    case QEvent::FocusOut:
+    case QEvent::Enter:
+    case QEvent::Leave:
+        qDebug() << "[TABLET-DIAG]" << event->type();
+        break;
+    default:
+        break;
+    }
+#endif
+
     // Try closing any open popup widget and
     // consume input if possible.
     if (d->popupWidget) {

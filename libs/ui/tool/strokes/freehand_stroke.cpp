@@ -6,6 +6,7 @@
 
 #include "freehand_stroke.h"
 
+#include <QDebug>
 #include <QElapsedTimer>
 #include <QThread>
 #include <QApplication>
@@ -64,6 +65,10 @@ struct FreehandStrokeStrategy::Private
 
     const bool needsAsynchronousUpdates = false;
     std::mutex updateEntryMutex;
+
+    int dabJobCount = 0;
+    int updateJobCount = 0;
+    int otherJobCount = 0;
 };
 
 FreehandStrokeStrategy::FreehandStrokeStrategy(KisResourcesSnapshotSP resources,
@@ -135,6 +140,10 @@ void FreehandStrokeStrategy::initStrokeCallback()
 
 void FreehandStrokeStrategy::finishStrokeCallback()
 {
+    qDebug().noquote() << "[FIRST-STROKE] freehand finish strategy=" << (void*)this
+                       << "dabJobCount=" << m_d->dabJobCount
+                       << "updateJobCount=" << m_d->updateJobCount
+                       << "otherJobCount=" << m_d->otherJobCount;
     m_d->efficiencyMeasurer.notifyRenderingFinished();
     KisPainterBasedStrokeStrategy::finishStrokeCallback();
 }
@@ -145,10 +154,12 @@ void FreehandStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
     if (KisAsynchronousStrokeUpdateHelper::UpdateData *d =
             dynamic_cast<KisAsynchronousStrokeUpdateHelper::UpdateData*>(data)) {
 
+        m_d->updateJobCount++;
         // this job is lod-clonable in contrast to FreehandStrokeRunnableJobDataWithUpdate!
         tryDoUpdate(d->forceUpdate);
 
     } else if (Data *d = dynamic_cast<Data*>(data)) {
+        m_d->dabJobCount++;
         KisMaskedFreehandStrokePainter *maskedPainter = this->maskedPainter(d->strokeInfoId);
 
         KisUpdateTimeMonitor::instance()->reportPaintOpPreset(maskedPainter->preset());
@@ -214,6 +225,7 @@ void FreehandStrokeStrategy::doStrokeCallback(KisStrokeJobData *data)
 
         tryDoUpdate();
     } else {
+        m_d->otherJobCount++;
         KisPainterBasedStrokeStrategy::doStrokeCallback(data);
 
         FreehandStrokeRunnableJobDataWithUpdate *dataWithUpdate =
