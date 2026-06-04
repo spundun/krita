@@ -1,5 +1,47 @@
 ![Picture](https://krita.org/images/krita-logo-light.svg)
 
+## About this fork
+
+This is a personal fork of [Krita](https://krita.org). Upstream Krita's animation features include a single experimental audio track per document; this fork extends that into a full **multi-track audio system for animation**, working on both desktop (Linux/Qt6) and Android.
+
+The intent of the work was to evaluate Krita as an alternative to apps like FlipaClip for layered animation audio (dialogue + foley + music) and to push the work toward something that could be contributed upstream.
+
+### Highlights
+
+**Multi-track audio (desktop + Android)**
+- Engine-independent data model (`KisAudioTrack` / `KisAudioClip` / `KisAudioTrackModel`) under `libs/ui/audio/`
+- `.kra` file format v2.0 with backward-compatible v1.1 loading; audio is now embedded in the ZIP archive instead of referenced by external path
+- Timeline UI: per-track volume / mute, scrollable track container, horizontal scroll synced with the animation timeline
+- Non-destructive clip editing: drag within and across tracks, draggable trim handles, waveform visualization
+- Audio recording with a Ready / Recording / Review modal dialog (FFmpeg subprocess on desktop, replaces Qt Multimedia which doesn't capture under ChromeOS / PipeWire)
+- Multi-track playback via FFmpeg `amix` pre-mix, chosen after the MLT Tractor approach failed for reasons documented in the tradeoffs doc
+- Undo / redo across track add+remove, clip drag, mute, and volume changes
+- Video export pre-mixes audible tracks and respects per-clip timeline offsets
+
+**Android port**
+- Recording via `android.media.MediaRecorder` through JNI — Krita's Android Qt5 CI tarball doesn't ship `Qt5Multimedia`, so the path goes through `QAndroidJniObject` instead
+- In-process audio mix via **libavfilter** — the APK ships no `ffmpeg` CLI, so the desktop filter-graph string (`atrim + asetpts + adelay + volume + amix`) is parsed by `avfilter_graph_parse2` and run in-process
+- Waveform decode and duration probing via libavformat / libavcodec / libswresample (no `ffprobe` in the APK either)
+- Mixer runs off the GUI thread via `QtConcurrent::run` + `QFutureWatcher` with a generation counter for stale-result rejection — fixes an ARC startup crash-loop where synchronous mix during `.kra` load collided with ARC's aggressive Activity lifecycle events
+- ChromeOS ARC **stylus debounce**: ARC was fragmenting a single continuous stroke into many spurious `ACTION_UP` / `ACTION_DOWN` pairs at the Android layer; merged in `MainActivity.dispatchTouchEvent` before Qt sees them
+- Pre-existing upstream **autosave-recovery exponential-growth bug** diagnosed and fixed (recovered files were never cleaned up + the recovery dialog defaulted every item to checked → each relaunch doubled the autosave count)
+- Misc: `content://` URI passthrough fix, `RECORD_AUDIO` runtime permission flow, Android-DPI font sizing for record-dialog timer, Gradle heap bump to fix zipflinger OOM during APK packaging
+
+### Detailed documentation
+
+- [`MULTITRACK_AUDIO_SPEC.md`](MULTITRACK_AUDIO_SPEC.md) — data model, file format, playback engine, completed feature list with commit hashes, known gaps, decisions log
+- [`MULTITRACK_AUDIO_TRADEOFFS.md`](MULTITRACK_AUDIO_TRADEOFFS.md) — approaches tried and why each succeeded or failed: MLT Tractor, producer hot-swap, `hide`-property mute, consumer-volume mute-all; plus Android-specific tradeoffs (libav vs. ffmpeg CLI, Qt5 pin, Gradle heap, content:// handling, OGG duration fallback, autosave amplification)
+- [`ANDROID_STYLUS_NOTES.md`](ANDROID_STYLUS_NOTES.md) — diagnosis of three distinct ChromeOS ARC stylus failure modes (fragmentation, complete loss, first-stroke-invisible) and the shipped debounce fix
+- [`software_stack_research.md`](software_stack_research.md) — initial comparative study of open-source multimedia engines (MLT, GStreamer, PortAudio, libsndfile) that informed the engine choice
+
+The docs were written as a working spec — they document the dead-ends along with what shipped, since one purpose was to preserve continuity across long-running development sessions.
+
+---
+
+The original upstream README follows.
+
+---
+
 | CI Name     | Master | Stable | Release |
 | ------------------- | ---------------- | ------ | ------- |
 | Pipeline | [![pipeline status](https://invent.kde.org/graphics/krita/badges/master/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/master) | [![pipeline status](https://invent.kde.org/graphics/krita/badges/krita/5.2/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/krita/5.2) | [![Latest Release](https://invent.kde.org/graphics/krita/-/badges/release.svg)](https://invent.kde.org/graphics/krita/-/releases) |
